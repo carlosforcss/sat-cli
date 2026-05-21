@@ -40,6 +40,27 @@ async fn cell_span_text(cell: &Element) -> String {
     }
 }
 
+fn normalize_invoice_type(raw: &str) -> String {
+    match raw.trim().to_lowercase().as_str() {
+        "ingreso" => "I",
+        "egreso" => "E",
+        "traslado" => "T",
+        "pago" => "P",
+        "nómina" | "nomina" => "N",
+        _ => return raw.to_string(),
+    }
+    .to_string()
+}
+
+fn normalize_invoice_status(raw: &str) -> String {
+    match raw.trim().to_lowercase().as_str() {
+        "vigente" => "active",
+        "cancelado" | "cancelada" => "cancelled",
+        _ => return raw.to_string(),
+    }
+    .to_string()
+}
+
 fn extract_xml_token(onclick: &str) -> Option<String> {
     let prefix = "RecuperaCfdi.aspx?Datos=";
     let start = onclick.find(prefix)? + prefix.len();
@@ -219,8 +240,8 @@ async fn process_invoice_row(
     let issued_at = cell_span_text(&cells[6]).await;
     let certified_at = cell_span_text(&cells[7]).await;
     let total = cell_span_text(&cells[9]).await;
-    let invoice_type = cell_span_text(&cells[10]).await;
-    let invoice_status = cell_span_text(&cells[12]).await;
+    let invoice_type = normalize_invoice_type(&cell_span_text(&cells[10]).await);
+    let invoice_status = normalize_invoice_status(&cell_span_text(&cells[12]).await);
     let invoice = Invoice {
         uuid: uuid.clone(),
         fiscal_id,
