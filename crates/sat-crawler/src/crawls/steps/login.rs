@@ -48,6 +48,23 @@ pub async fn try_to_login(
     let captcha_input = page.find_element("input#userCaptcha").await?;
     captcha_input.focus().await?;
     captcha_input.type_str(&captcha_code).await?;
+    // Diagnostic only: lengths and the CAPTCHA text, never the credential values.
+    let typed: Vec<u64> = match page
+        .evaluate(
+            "['#rfc','input#password','input#userCaptcha'].map(s => document.querySelector(s).value.length)",
+        )
+        .await
+    {
+        Ok(result) => result.into_value().unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    tracing::debug!(
+        captcha = %captcha_code,
+        username_len = ?typed.first(),
+        password_len = ?typed.get(1),
+        captcha_len = ?typed.get(2),
+        "login form filled"
+    );
 
     tracing::info!("Submitting login form");
     let submit_button = page.find_element("input#submit").await?;
