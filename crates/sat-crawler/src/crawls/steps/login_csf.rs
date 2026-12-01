@@ -1,6 +1,7 @@
 use crate::config::LoginType;
 use crate::constants::{CSF_FIEL_LOGIN_URL, CSF_LOGIN_URL};
-use crate::utils::{create_tmp_file, do_sleep, retry, solve_captcha};
+use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
+use crate::utils::{create_tmp_file, do_sleep, solve_captcha};
 use crate::Crawler;
 use chromiumoxide::{Browser, Page};
 
@@ -15,21 +16,21 @@ async fn try_to_login_csf(
     page.wait_for_navigation().await?;
     do_sleep(1).await;
 
-    crawler.logger.info("CSF login: filling RFC");
+    tracing::info!("CSF login: filling RFC");
     let rfc_input = page.find_element("input[name='Ecom_User_ID']").await?;
     rfc_input.focus().await?;
     rfc_input
         .type_str(crawler.config.credentials.username.as_str())
         .await?;
 
-    crawler.logger.info("CSF login: filling password");
+    tracing::info!("CSF login: filling password");
     let password_input = page.find_element("input[name='Ecom_Password']").await?;
     password_input.focus().await?;
     password_input
         .type_str(crawler.config.credentials.password.as_str())
         .await?;
 
-    crawler.logger.info("CSF login: solving CAPTCHA");
+    tracing::info!("CSF login: solving CAPTCHA");
     let img_captcha = page.find_element("#divCaptcha img").await?;
     let img_src_content = img_captcha
         .attribute("src")
@@ -43,12 +44,12 @@ async fn try_to_login_csf(
         .ok_or_else(|| std::io::Error::other("temporary CAPTCHA path is not UTF-8"))?;
     let captcha_code = solve_captcha(img_tmp_path).await?;
 
-    crawler.logger.info("CSF login: filling CAPTCHA");
+    tracing::info!("CSF login: filling CAPTCHA");
     let captcha_input = page.find_element("input#userCaptcha").await?;
     captcha_input.focus().await?;
     captcha_input.type_str(&captcha_code).await?;
 
-    crawler.logger.info("CSF login: submitting form");
+    tracing::info!("CSF login: submitting form");
     let submit_button = page.find_element("input#submit").await?;
     submit_button.focus().await?;
     submit_button.click().await?;
@@ -56,12 +57,10 @@ async fn try_to_login_csf(
     page.wait_for_navigation().await?;
 
     let page_url = page.url().await?.unwrap_or_default();
-    crawler
-        .logger
-        .info(&format!("CSF login: post-submit URL = {}", page_url));
+    tracing::info!("CSF login form submitted");
 
     if !page_url.contains("/nidp/app/login") {
-        crawler.logger.info("CSF login successful");
+        tracing::info!("CSF login successful");
         return Ok(page);
     }
 
@@ -74,9 +73,7 @@ async fn try_to_login_csf(
             .unwrap_or_else(|| "Unknown error".to_string()),
         Err(_) => "Unknown error".to_string(),
     };
-    crawler
-        .logger
-        .info(&format!("CSF login failed: {}", &err_message));
+    tracing::info!(error = %err_message, "CSF login failed");
 
     Err(Box::new(std::io::Error::other(format!(
         "CSF login failed: {err_message}"
@@ -104,9 +101,7 @@ async fn try_to_login_csf_with_fiel(
     page.wait_for_navigation().await?;
     do_sleep(1).await;
 
-    crawler
-        .logger
-        .info("CSF FIEL login: uploading certificate (.cer)");
+    tracing::info!("CSF FIEL login: uploading certificate (.cer)");
     let crt_input = page.find_element("#fileCertificate").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
@@ -116,9 +111,7 @@ async fn try_to_login_csf_with_fiel(
     )
     .await?;
 
-    crawler
-        .logger
-        .info("CSF FIEL login: uploading private key (.key)");
+    tracing::info!("CSF FIEL login: uploading private key (.key)");
     let key_input = page.find_element("#filePrivateKey").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
@@ -128,28 +121,24 @@ async fn try_to_login_csf_with_fiel(
     )
     .await?;
 
-    crawler
-        .logger
-        .info("CSF FIEL login: entering private key password");
+    tracing::info!("CSF FIEL login: entering private key password");
     let password_input = page.find_element("#privateKeyPassword").await?;
     password_input.focus().await?;
     password_input
         .type_str(crawler.config.credentials.password.as_str())
         .await?;
 
-    crawler.logger.info("CSF FIEL login: submitting form");
+    tracing::info!("CSF FIEL login: submitting form");
     page.find_element("#submit").await?.click().await?;
     do_sleep(5).await;
     page.wait_for_navigation().await?;
 
     let page_url = page.url().await?.unwrap_or_default();
-    crawler
-        .logger
-        .info(&format!("CSF FIEL login: post-submit URL = {}", page_url));
+    tracing::info!("CSF FIEL login form submitted");
 
     // Success when we've left the nidp login domain
     if !page_url.contains("login.siat.sat.gob.mx/nidp") {
-        crawler.logger.info("CSF FIEL login successful");
+        tracing::info!("CSF FIEL login successful");
         return Ok(page);
     }
 
@@ -162,9 +151,7 @@ async fn try_to_login_csf_with_fiel(
             .unwrap_or_else(|| "Unknown error".to_string()),
         Err(_) => "Unknown error".to_string(),
     };
-    crawler
-        .logger
-        .info(&format!("CSF FIEL login failed: {}", &err_message));
+    tracing::info!(error = %err_message, "CSF FIEL login failed");
 
     Err(Box::new(std::io::Error::other(format!(
         "CSF FIEL login failed: {err_message}"
@@ -175,9 +162,30 @@ pub async fn login_csf(
     browser: &Browser,
     crawler: &Crawler,
 ) -> Result<Page, Box<dyn std::error::Error>> {
-    crawler.logger.info("CSF: attempting login...");
+    crawler.emit(|| CrawlEvent::PhaseChanged {
+        phase: CrawlPhase::Authenticating,
+    });
+    tracing::info!("CSF: attempting login...");
     match crawler.config.credentials.login_type {
-        LoginType::Ciec => retry(|| try_to_login_csf(browser, crawler), 3, 500).await,
-        LoginType::Fiel => retry(|| try_to_login_csf_with_fiel(browser, crawler), 3, 500).await,
+        LoginType::Ciec => {
+            crawler
+                .retry(
+                    RetryAction::AuthenticateCsf,
+                    || try_to_login_csf(browser, crawler),
+                    3,
+                    500,
+                )
+                .await
+        }
+        LoginType::Fiel => {
+            crawler
+                .retry(
+                    RetryAction::AuthenticateCsf,
+                    || try_to_login_csf_with_fiel(browser, crawler),
+                    3,
+                    500,
+                )
+                .await
+        }
     }
 }

@@ -4,8 +4,9 @@ use crate::constants::{
 };
 use crate::crawls::steps::login::login;
 use crate::events::{Invoice, InvoiceEvent};
+use crate::observer::{CrawlEvent, CrawlPhase, CrawlProgress, InvoiceDirection, RetryAction};
 use crate::utils::{
-    apply_date_filter, build_http_client, do_sleep, get_all_date_filters, retry, set_mx_date_format,
+    apply_date_filter, build_http_client, do_sleep, get_all_date_filters, set_mx_date_format,
 };
 use crate::{Crawler, CrawlerResponse};
 use chromiumoxide::element::Element;
@@ -162,8 +163,8 @@ async fn download_pdf(client: &reqwest::Client, token: &str) -> Result<Vec<u8>, 
 
 async fn filter_by_date(
     page: &Page,
-    start_date: String,
-    end_date: String,
+    start_date: &str,
+    end_date: &str,
 ) -> Result<(), Box<dyn Error>> {
     page.goto(ISSUED_INVOICES_URL).await?;
     page.wait_for_navigation().await?;
@@ -177,7 +178,7 @@ async fn filter_by_date(
     set_date_field(
         page,
         "#ctl00_MainContent_CldFechaInicial2_Calendario_text",
-        &start_date,
+        start_date,
         &[
             ("#ctl00_MainContent_CldFechaInicial2_DdlHora", "0"),
             ("#ctl00_MainContent_CldFechaInicial2_DdlMinuto", "0"),
@@ -188,7 +189,7 @@ async fn filter_by_date(
     set_date_field(
         page,
         "#ctl00_MainContent_CldFechaFinal2_Calendario_text",
-        &end_date,
+        end_date,
         &[
             ("#ctl00_MainContent_CldFechaFinal2_DdlHora", "23"),
             ("#ctl00_MainContent_CldFechaFinal2_DdlMinuto", "59"),
@@ -255,20 +256,17 @@ async fn process_invoice_row(
         invoice_type,
         invoice_status,
     };
-    crawler.logger.info(&format!(
-        "Invoice {} | {} | {} | {} -> {} | {} | {} | {} | {} | {} | {}",
-        invoice.uuid,
-        invoice.fiscal_id,
-        invoice.issuer_tax_id,
-        invoice.issuer_name,
-        invoice.receiver_tax_id,
-        invoice.receiver_name,
-        invoice.issued_at,
-        invoice.certified_at,
-        invoice.total,
-        invoice.invoice_type,
-        invoice.invoice_status
-    ));
+    crawler.emit(|| CrawlEvent::Progress {
+        progress: CrawlProgress::InvoiceDiscovered {
+            invoice: Box::new(invoice.clone()),
+        },
+    });
+    tracing::info!(
+        uuid = %invoice.uuid,
+        invoice_type = %invoice.invoice_type,
+        status = %invoice.invoice_status,
+        "discovered invoice"
+    );
 
     let should_download = match &crawler.event_handler {
         Some(handler) => handler.should_download(&invoice).await,
@@ -357,9 +355,10 @@ pub async fn download_current_page_invoices(
     crawler: &Crawler,
     page: &Page,
 ) -> Result<(), Box<dyn Error>> {
-    crawler
-        .logger
-        .info("Downloading invoices metadata from current page");
+    crawler.emit(|| CrawlEvent::PhaseChanged {
+        phase: CrawlPhase::DownloadingInvoices,
+    });
+    tracing::info!("downloading invoice metadata from current page");
 
     let num_pages: u64 = page
         .evaluate(
@@ -369,15 +368,20 @@ pub async fn download_current_page_invoices(
         .into_value()
         .unwrap_or(0);
     let num_pages = num_pages.max(1);
-    crawler
-        .logger
-        .info(&format!("Found {} pages with this filter", &num_pages));
+    tracing::info!(num_pages, "found invoice result pages");
     for page_num in 1..=num_pages {
+        crawler.emit(|| CrawlEvent::Progress {
+            progress: CrawlProgress::PageStarted {
+                current: page_num,
+                total: num_pages,
+            },
+        });
         if num_pages > 1 {
-            crawler.logger.info(&format!(
-                "Navigating to pagination page {}/{}",
-                page_num, num_pages
-            ));
+            tracing::info!(
+                page = page_num,
+                total = num_pages,
+                "navigating invoice result page"
+            );
             page.evaluate(format!(
                 "try {{ pager.showPage({}); }} catch(e) {{}}",
                 page_num
@@ -394,17 +398,21 @@ pub async fn download_current_page_invoices(
         let invoice_rows = page
             .find_elements("#ctl00_MainContent_tblResult tbody tr")
             .await?;
-        crawler.logger.info(&format!(
-            "Found {} rows on page {}",
-            invoice_rows.len(),
-            page_num
-        ));
+        tracing::info!(
+            page = page_num,
+            count = invoice_rows.len(),
+            "found invoice rows"
+        );
+        crawler.emit(|| CrawlEvent::Progress {
+            progress: CrawlProgress::InvoicesFound {
+                page: page_num,
+                count: invoice_rows.len(),
+            },
+        });
 
         for row in invoice_rows.into_iter() {
             if let Err(e) = process_invoice_row(crawler, row, &http_client).await {
-                crawler
-                    .logger
-                    .error(&format!("Failed to process invoice row: {}", e));
+                tracing::error!(error = %e, "failed to process invoice row");
             }
         }
     }
@@ -416,11 +424,12 @@ async fn download_issued_invoices(
     page: &Page,
     http_client: &reqwest::Client,
 ) -> Result<(), Box<dyn Error>> {
-    crawler.logger.info("Downloading issued invoices");
-    if let Err(e) = validate_download(http_client).await {
-        crawler
-            .logger
-            .error(&format!("validate_download failed: {}", e));
+    crawler.emit(|| CrawlEvent::PhaseChanged {
+        phase: CrawlPhase::QueryingIssuedInvoices,
+    });
+    tracing::info!("downloading issued invoices");
+    if let Err(error) = validate_download(http_client).await {
+        tracing::error!(%error, "invoice download validation failed");
     }
     let ranges = apply_date_filter(get_all_date_filters(), &crawler.filters);
     for (range_start, range_end) in ranges {
@@ -442,43 +451,63 @@ async fn download_issued_invoices(
                     .pred_opt()
                     .unwrap()
             };
+            crawler.emit(|| CrawlEvent::PhaseChanged {
+                phase: CrawlPhase::QueryingIssuedInvoices,
+            });
+            crawler.emit(|| CrawlEvent::Progress {
+                progress: CrawlProgress::DateRangeStarted {
+                    direction: InvoiceDirection::Issued,
+                    start: month_start,
+                    end: month_end,
+                },
+            });
 
-            crawler.logger.info(&format!(
-                "Processing issued invoices {}/{}: {} - {}",
+            let start_date = set_mx_date_format(month_start);
+            let end_date = set_mx_date_format(month_end);
+            tracing::info!(
                 month,
                 year,
-                set_mx_date_format(month_start),
-                set_mx_date_format(month_end)
-            ));
-            match retry(
-                || {
-                    filter_by_date(
-                        page,
-                        set_mx_date_format(month_start),
-                        set_mx_date_format(month_end),
-                    )
-                },
-                3,
-                500,
-            )
-            .await
+                start = %start_date,
+                end = %end_date,
+                "processing issued invoices"
+            );
+            match crawler
+                .retry(
+                    RetryAction::FilterIssuedInvoices,
+                    || filter_by_date(page, &start_date, &end_date),
+                    3,
+                    500,
+                )
+                .await
             {
                 Ok(_) => {}
-                Err(e) => {
-                    crawler.logger.error(&format!(
-                        "Failed to filter issued invoices for {}/{}: {}",
-                        month, year, e
-                    ));
+                Err(error) => {
+                    tracing::error!(
+                        month,
+                        year,
+                        %error,
+                        "failed to filter issued invoices"
+                    );
                     continue;
                 }
             }
-            match retry(|| download_current_page_invoices(crawler, page), 3, 500).await {
+            match crawler
+                .retry(
+                    RetryAction::DownloadIssuedInvoicePage,
+                    || download_current_page_invoices(crawler, page),
+                    3,
+                    500,
+                )
+                .await
+            {
                 Ok(_) => {}
-                Err(e) => {
-                    crawler.logger.error(&format!(
-                        "Failed to download issued invoices for {}/{}: {}",
-                        month, year, e
-                    ));
+                Err(error) => {
+                    tracing::error!(
+                        month,
+                        year,
+                        %error,
+                        "failed to download issued invoices"
+                    );
                     continue;
                 }
             }
@@ -487,16 +516,8 @@ async fn download_issued_invoices(
     Ok(())
 }
 
-async fn filter_by_year_month(
-    crawler: &Crawler,
-    page: &Page,
-    year: u32,
-    month: u32,
-) -> Result<(), Box<dyn Error>> {
-    crawler.logger.info(&format!(
-        "Navigating to received invoices page for {}/{}",
-        month, year
-    ));
+async fn filter_by_year_month(page: &Page, year: u32, month: u32) -> Result<(), Box<dyn Error>> {
+    tracing::info!(month, year, "navigating to received invoices page");
 
     // Use JS click to bypass Bootstrap's absolute-positioned radio hit-test offset
     page.evaluate("document.querySelector('#ctl00_MainContent_RdoFechas').click()")
@@ -526,11 +547,12 @@ async fn download_received_invoices(
     page: &Page,
     http_client: &reqwest::Client,
 ) -> Result<(), Box<dyn Error>> {
-    crawler.logger.info("Downloading received invoices");
-    if let Err(e) = validate_download(http_client).await {
-        crawler
-            .logger
-            .error(&format!("validate_download failed: {}", e));
+    crawler.emit(|| CrawlEvent::PhaseChanged {
+        phase: CrawlPhase::QueryingReceivedInvoices,
+    });
+    tracing::info!("downloading received invoices");
+    if let Err(error) = validate_download(http_client).await {
+        tracing::error!(%error, "invoice download validation failed");
     }
     let ranges = apply_date_filter(get_all_date_filters(), &crawler.filters);
 
@@ -544,26 +566,67 @@ async fn download_received_invoices(
         page.goto(RECEIVED_INVOICES_URL).await?;
 
         for month in (start_month..=end_month).rev() {
-            crawler
-                .logger
-                .info(&format!("Processing received invoices {}/{}", month, year));
-            match retry(|| filter_by_year_month(crawler, page, year, month), 3, 500).await {
+            let month_start = if month == start_month {
+                start_parsed
+            } else {
+                chrono::NaiveDate::from_ymd_opt(year as i32, month, 1).unwrap()
+            };
+            let month_end = if month == end_month {
+                end_parsed
+            } else {
+                chrono::NaiveDate::from_ymd_opt(year as i32, month + 1, 1)
+                    .unwrap()
+                    .pred_opt()
+                    .unwrap()
+            };
+            crawler.emit(|| CrawlEvent::PhaseChanged {
+                phase: CrawlPhase::QueryingReceivedInvoices,
+            });
+            crawler.emit(|| CrawlEvent::Progress {
+                progress: CrawlProgress::DateRangeStarted {
+                    direction: InvoiceDirection::Received,
+                    start: month_start,
+                    end: month_end,
+                },
+            });
+            tracing::info!(month, year, "processing received invoices");
+            match crawler
+                .retry(
+                    RetryAction::FilterReceivedInvoices,
+                    || filter_by_year_month(page, year, month),
+                    3,
+                    500,
+                )
+                .await
+            {
                 Ok(_) => {}
-                Err(e) => {
-                    crawler.logger.error(&format!(
-                        "Failed to filter received invoices for {}/{}: {}",
-                        month, year, e
-                    ));
+                Err(error) => {
+                    tracing::error!(
+                        month,
+                        year,
+                        %error,
+                        "failed to filter received invoices"
+                    );
                     continue;
                 }
             };
-            match retry(|| download_current_page_invoices(crawler, page), 3, 500).await {
+            match crawler
+                .retry(
+                    RetryAction::DownloadReceivedInvoicePage,
+                    || download_current_page_invoices(crawler, page),
+                    3,
+                    500,
+                )
+                .await
+            {
                 Ok(_) => {}
-                Err(e) => {
-                    crawler.logger.error(&format!(
-                        "Failed to download received invoices for {}/{}: {}",
-                        month, year, e
-                    ));
+                Err(error) => {
+                    tracing::error!(
+                        month,
+                        year,
+                        %error,
+                        "failed to download received invoices"
+                    );
                     continue;
                 }
             };
@@ -586,7 +649,7 @@ async fn setup_browser_and_login(
 pub async fn run_download_invoices_crawler(
     crawler: &Crawler,
 ) -> Result<CrawlerResponse, Box<dyn Error>> {
-    crawler.logger.info("Starting download invoices crawler");
+    tracing::info!("Starting download invoices crawler");
     let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
     download_received_invoices(crawler, &page, &http_client).await?;
     download_issued_invoices(crawler, &page, &http_client).await?;
@@ -598,9 +661,7 @@ pub async fn run_download_invoices_crawler(
 pub async fn run_download_issued_invoices_crawler(
     crawler: &Crawler,
 ) -> Result<CrawlerResponse, Box<dyn Error>> {
-    crawler
-        .logger
-        .info("Starting download issued invoices crawler");
+    tracing::info!("Starting download issued invoices crawler");
     let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
     download_issued_invoices(crawler, &page, &http_client).await?;
     Ok(CrawlerResponse {
@@ -611,9 +672,7 @@ pub async fn run_download_issued_invoices_crawler(
 pub async fn run_download_received_invoices_crawler(
     crawler: &Crawler,
 ) -> Result<CrawlerResponse, Box<dyn Error>> {
-    crawler
-        .logger
-        .info("Starting download received invoices crawler");
+    tracing::info!("Starting download received invoices crawler");
     let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
     download_received_invoices(crawler, &page, &http_client).await?;
     Ok(CrawlerResponse {

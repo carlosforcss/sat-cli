@@ -115,26 +115,25 @@ pub fn build_http_client(cookies: Vec<Cookie>) -> Result<reqwest::Client, Box<dy
         .build()?)
 }
 
-pub async fn retry<Fut, T, E, F>(mut f: F, max_retries: u32, mil_delay: u64) -> Result<T, E>
+pub async fn retry<Fut, T, E, F, R>(
+    mut operation: F,
+    max_retries: u32,
+    delay_ms: u64,
+    mut on_retry: R,
+) -> Result<T, E>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, E>>,
-    E: std::fmt::Debug,
+    R: FnMut(u32, u32, Duration, &E),
 {
-    let mut attempts = 0;
-    let delay = Duration::from_millis(mil_delay);
+    let mut retries = 0;
+    let delay = Duration::from_millis(delay_ms);
     loop {
-        match f().await {
+        match operation().await {
             Ok(result) => return Ok(result),
-            Err(error) if attempts < max_retries => {
-                attempts += 1;
-                tracing::warn!(
-                    attempt = attempts,
-                    max_retries,
-                    delay_ms = mil_delay,
-                    ?error,
-                    "operation failed; retrying"
-                );
+            Err(error) if retries < max_retries => {
+                retries += 1;
+                on_retry(retries + 1, max_retries + 1, delay, &error);
                 sleep(delay).await;
             }
             Err(error) => return Err(error),

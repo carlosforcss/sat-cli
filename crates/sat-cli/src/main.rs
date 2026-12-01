@@ -1,10 +1,12 @@
 mod args;
 mod config_store;
+mod crawl_observer;
 mod handlers;
 mod parse_command;
 
 use args::{Cli, Commands, CrawlArgs, CrawlCommands};
 use clap::Parser;
+use crawl_observer::CliCrawlObserver;
 use sat_crawler::{
     Crawler, CrawlerConfig, CrawlerFilters, CrawlerOptions, CrawlerType, Credentials, LoginType,
 };
@@ -81,7 +83,7 @@ async fn run_crawl_command(
     } else {
         Some(prepare_download_directory(&config)?)
     };
-    let mut crawler = Crawler::new(crawler_type, config);
+    let mut crawler = Crawler::new(crawler_type, config).with_observer(CliCrawlObserver);
     if let Some(filters) = filters {
         crawler = crawler.with_filters(filters);
     }
@@ -100,6 +102,7 @@ async fn run_csf_command(args: CrawlArgs) -> Result<(), Box<dyn Error>> {
     config.validate()?;
     let download_path = prepare_download_directory(&config)?;
     let crawler = Crawler::new(CrawlerType::DownloadCsf, config)
+        .with_observer(CliCrawlObserver)
         .with_csf_event_handler(handlers::csf_handler(download_path));
     let response = crawler.run().await?;
     println!("{}", serde_json::to_string(&response)?);

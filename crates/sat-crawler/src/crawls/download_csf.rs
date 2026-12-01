@@ -1,6 +1,7 @@
 use crate::constants::{CSF_CERTIFICATE_URL, CSF_PDF_URL, CSF_SSO_ENTRY_URL};
 use crate::crawls::steps::login_csf::login_csf;
 use crate::events::CsfEvent;
+use crate::observer::{CrawlEvent, CrawlPhase};
 use crate::utils::{build_http_client, do_sleep};
 use crate::{Crawler, CrawlerResponse};
 use chromiumoxide::Page;
@@ -8,7 +9,7 @@ use futures::StreamExt;
 use std::error::Error;
 
 /// Push SAML forms on the current page until none remain or the target domain is reached.
-async fn push_saml_forms(page: &Page, target_domain: &str, label: &str, crawler: &Crawler) {
+async fn push_saml_forms(page: &Page, target_domain: &str, label: &str) {
     for i in 0..3 {
         let url = page.url().await.ok().flatten().unwrap_or_default();
         if url.contains(target_domain) {
@@ -23,9 +24,7 @@ async fn push_saml_forms(page: &Page, target_domain: &str, label: &str, crawler:
         if !has_form {
             break;
         }
-        crawler
-            .logger
-            .info(&format!("{} SAML form {} — submitting", label, i + 1));
+        tracing::info!(label, form = i + 1, "submitting SAML form");
         let _ = page.evaluate("document.forms[0].submit();").await;
         do_sleep(3).await;
         let _ = page.wait_for_navigation().await;
@@ -47,26 +46,25 @@ pub async fn run_download_csf_crawler(
 
     // Step 1: Login
     let page = login_csf(&browser, crawler).await?;
+    crawler.emit(|| CrawlEvent::PhaseChanged {
+        phase: CrawlPhase::RequestingCsf,
+    });
 
-    crawler
-        .logger
-        .info("CSF: waiting for post-login redirects to settle");
+    tracing::info!("CSF: waiting for post-login redirects to settle");
     do_sleep(3).await;
     let _ = page.wait_for_navigation().await;
     do_sleep(2).await;
 
     // Step 2: Navigate to the SSO thrower (full URL with query params required by SAT)
-    crawler
-        .logger
-        .info("CSF: navigating to SSO thrower (lanzador.jsf)");
+    tracing::info!("CSF: navigating to SSO thrower (lanzador.jsf)");
     page.goto(CSF_SSO_ENTRY_URL).await?;
     do_sleep(3).await;
     let _ = page.wait_for_navigation().await;
     do_sleep(2).await;
 
     // Step 3: First round of SAML forms (from thrower response)
-    crawler.logger.info("CSF: first SAML form round");
-    push_saml_forms(&page, "rfcampc.siat.sat.gob.mx", "CSF first-round", crawler).await;
+    tracing::info!("CSF: first SAML form round");
+    push_saml_forms(&page, "rfcampc.siat.sat.gob.mx", "CSF first-round").await;
 
     // Step 4: Follow iframe#iframetoload if present (second SSO hop)
     let current_url = page.url().await?.unwrap_or_default();
@@ -83,34 +81,22 @@ pub async fn run_download_csf_crawler(
             .unwrap_or_default();
 
         if !iframe_src.is_empty() {
-            crawler
-                .logger
-                .info(&format!("CSF: following iframe → {}", iframe_src));
+            tracing::info!("following CSF SSO iframe");
             page.goto(&iframe_src).await?;
             do_sleep(3).await;
             let _ = page.wait_for_navigation().await;
             do_sleep(2).await;
 
-            crawler.logger.info("CSF: second SAML form round (iframe)");
-            push_saml_forms(
-                &page,
-                "rfcampc.siat.sat.gob.mx",
-                "CSF second-round",
-                crawler,
-            )
-            .await;
+            tracing::info!("CSF: second SAML form round (iframe)");
+            push_saml_forms(&page, "rfcampc.siat.sat.gob.mx", "CSF second-round").await;
         }
     }
 
     // Step 5: Navigate to the certificate form page if not already there
     let current_url = page.url().await?.unwrap_or_default();
-    crawler
-        .logger
-        .info(&format!("CSF: URL after SSO = {}", current_url));
+    tracing::info!("CSF SSO redirects settled");
     if !current_url.contains("rfcampc.siat.sat.gob.mx") {
-        crawler
-            .logger
-            .info("CSF: navigating directly to certificate form page");
+        tracing::info!("CSF: navigating directly to certificate form page");
         page.goto(CSF_CERTIFICATE_URL).await?;
         do_sleep(3).await;
         let _ = page.wait_for_navigation().await;
@@ -135,9 +121,7 @@ pub async fn run_download_csf_crawler(
         .into_value()
         .unwrap_or_default();
 
-    crawler
-        .logger
-        .info(&format!("CSF: clicking button id={}", button_id));
+    tracing::info!(button_id, "clicking CSF generation button");
 
     if button_id.is_empty() {
         return Err("CSF: 'Generar Constancia' button not found on formReimpAcuse".into());
@@ -151,9 +135,7 @@ pub async fn run_download_csf_crawler(
 
     // Step 8: Grab fresh cookies from the browser (session state was updated by the click)
     // and GET IdcGeneraConstancia.jsf — this is the PHP scraper's getFileContent() call.
-    crawler
-        .logger
-        .info("CSF: GET IdcGeneraConstancia.jsf for PDF");
+    tracing::info!("CSF: GET IdcGeneraConstancia.jsf for PDF");
     let fresh_cookies = page.get_cookies().await?;
     let http_client = build_http_client(fresh_cookies)?;
 

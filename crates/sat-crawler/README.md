@@ -120,7 +120,35 @@ A reversed date range returns `ConfigError::InvalidDateRange`.
 
 ## Observability
 
-The crate emits diagnostics through `tracing` and never installs a subscriber. Binary applications decide formatting and filtering:
+Attach a `CrawlObserver` to receive structured, user-facing status without parsing log messages:
+
+```rust,no_run
+use sat_crawler::{CrawlEvent, CrawlPhase, Crawler, CrawlerType};
+# use sat_crawler::{CrawlerConfig, Credentials};
+# let config = CrawlerConfig::new(Credentials::ciec("RFC", "password"), Default::default());
+
+let crawler = Crawler::new(CrawlerType::ValidateCredentials, config)
+    .with_observer(|event| match event {
+        CrawlEvent::PhaseChanged {
+            phase: CrawlPhase::Authenticating,
+        } => println!("Signing in to SAT"),
+        CrawlEvent::RetryScheduled {
+            attempt,
+            max_attempts,
+            ..
+        } => println!("Retrying: {attempt}/{max_attempts}"),
+        CrawlEvent::Failed { error, .. } => eprintln!("Crawl failed: {error}"),
+        _ => {}
+    });
+```
+
+The observer receives lifecycle, phase, retry, date-range, page, row-count, and invoice-discovery events. Every observed `run()` emits `Started`, then either `Completed` or `Failed` when the future returns normally.
+
+Observer callbacks are synchronous and should return quickly. Forward events to a channel when the consumer needs asynchronous UI, telemetry, or persistence work.
+
+`CrawlEvent` never contains credentials, session tokens, CAPTCHA solutions, XML, or PDF bytes. `InvoiceEventHandler` and `CsfEventHandler` remain the separate content-delivery APIs.
+
+Detailed developer diagnostics continue through `tracing`; the crate never installs a subscriber:
 
 ```rust,no_run
 tracing_subscriber::fmt::init();

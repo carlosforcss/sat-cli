@@ -1,10 +1,13 @@
 use crate::config::{ConfigError, CrawlerConfig, CrawlerFilters};
 use crate::crawls;
 use crate::events::{SharedCsfEventHandler, SharedInvoiceEventHandler};
-use crate::logger;
+use crate::observer::{CrawlEvent, CrawlObserver, CrawlPhase, RetryAction, SharedCrawlObserver};
+use crate::utils;
 use chromiumoxide::{Browser, BrowserConfig, Handler};
 use serde::Serialize;
 use std::error::Error;
+use std::future::Future;
+use std::sync::Arc;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -36,9 +39,9 @@ pub enum CrawlerError {
 pub struct Crawler {
     pub(crate) crawler_type: CrawlerType,
     pub(crate) config: CrawlerConfig,
-    pub(crate) logger: logger::Logger,
     pub(crate) event_handler: Option<SharedInvoiceEventHandler>,
     pub(crate) csf_event_handler: Option<SharedCsfEventHandler>,
+    pub(crate) observer: Option<SharedCrawlObserver>,
     pub(crate) filters: CrawlerFilters,
 }
 
@@ -47,9 +50,9 @@ impl Crawler {
         Self {
             crawler_type,
             config,
-            logger: logger::Logger::new(),
             event_handler: None,
             csf_event_handler: None,
+            observer: None,
             filters: CrawlerFilters::default(),
         }
     }
@@ -69,7 +72,40 @@ impl Crawler {
         self
     }
 
+    pub fn with_observer<O>(mut self, observer: O) -> Self
+    where
+        O: CrawlObserver + 'static,
+    {
+        self.observer = Some(Arc::new(observer));
+        self
+    }
+
+    pub fn with_shared_observer(mut self, observer: SharedCrawlObserver) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+
     pub async fn run(&self) -> Result<CrawlerResponse, CrawlerError> {
+        self.emit(|| CrawlEvent::Started {
+            operation: self.crawler_type,
+        });
+        let result = self.run_inner().await;
+        match &result {
+            Ok(_) => self.emit(|| CrawlEvent::Completed {
+                operation: self.crawler_type,
+            }),
+            Err(error) => self.emit(|| CrawlEvent::Failed {
+                operation: self.crawler_type,
+                error: error.to_string(),
+            }),
+        }
+        result
+    }
+
+    async fn run_inner(&self) -> Result<CrawlerResponse, CrawlerError> {
+        self.emit(|| CrawlEvent::PhaseChanged {
+            phase: CrawlPhase::Validating,
+        });
         self.config.validate()?;
         self.filters.validate()?;
 
@@ -104,7 +140,56 @@ impl Crawler {
         response.map_err(|error| CrawlerError::Execution(error.to_string()))
     }
 
+    pub(crate) fn emit<F>(&self, event: F)
+    where
+        F: FnOnce() -> CrawlEvent,
+    {
+        if let Some(observer) = &self.observer {
+            observer.on_event(event());
+        }
+    }
+
+    pub(crate) async fn retry<Fut, T, E, F>(
+        &self,
+        action: RetryAction,
+        operation: F,
+        max_retries: u32,
+        delay_ms: u64,
+    ) -> Result<T, E>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<T, E>>,
+        E: std::fmt::Debug,
+    {
+        utils::retry(
+            operation,
+            max_retries,
+            delay_ms,
+            |attempt, max_attempts, delay, error| {
+                tracing::warn!(
+                    ?action,
+                    attempt,
+                    max_attempts,
+                    delay_ms = delay.as_millis(),
+                    ?error,
+                    "operation failed; retrying"
+                );
+                self.emit(|| CrawlEvent::RetryScheduled {
+                    action,
+                    attempt,
+                    max_attempts,
+                    delay,
+                });
+            },
+        )
+        .await
+    }
+
     pub(crate) async fn build_browser(&self) -> Result<(Browser, Handler), Box<dyn Error>> {
+        self.emit(|| CrawlEvent::PhaseChanged {
+            phase: CrawlPhase::LaunchingBrowser,
+        });
+        tracing::info!("launching Chromium");
         let dir = tempfile::tempdir()?;
         let mut builder = BrowserConfig::builder().user_data_dir(dir.path());
 
@@ -125,15 +210,90 @@ impl Crawler {
 mod tests {
     use super::*;
     use crate::Credentials;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Mutex;
 
     #[tokio::test]
-    async fn invoice_download_rejects_missing_handler_before_starting_browser() {
+    async fn rejected_run_emits_started_validating_and_failed() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let event_sink = Arc::clone(&events);
         let config = CrawlerConfig::new(Credentials::ciec("RFC123", "secret"), Default::default());
 
         let result = Crawler::new(CrawlerType::DownloadInvoices, config)
+            .with_observer(move |event: CrawlEvent| {
+                event_sink.lock().expect("event mutex poisoned").push(event);
+            })
             .run()
             .await;
 
         assert_eq!(result, Err(CrawlerError::MissingInvoiceEventHandler));
+        let events = events.lock().expect("event mutex poisoned");
+        assert!(matches!(
+            events.as_slice(),
+            [
+                CrawlEvent::Started {
+                    operation: CrawlerType::DownloadInvoices
+                },
+                CrawlEvent::PhaseChanged {
+                    phase: CrawlPhase::Validating
+                },
+                CrawlEvent::Failed {
+                    operation: CrawlerType::DownloadInvoices,
+                    ..
+                }
+            ]
+        ));
+    }
+
+    #[tokio::test]
+    async fn retry_events_report_next_attempt_and_limit() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let event_sink = Arc::clone(&events);
+        let attempts = AtomicU32::new(0);
+        let crawler = Crawler::new(
+            CrawlerType::ValidateCredentials,
+            CrawlerConfig::new(Credentials::ciec("RFC123", "secret"), Default::default()),
+        )
+        .with_observer(move |event: CrawlEvent| {
+            event_sink.lock().expect("event mutex poisoned").push(event);
+        });
+
+        let result = crawler
+            .retry(
+                RetryAction::Authenticate,
+                || {
+                    let attempt = attempts.fetch_add(1, Ordering::SeqCst) + 1;
+                    async move {
+                        if attempt < 3 {
+                            Err(attempt)
+                        } else {
+                            Ok(attempt)
+                        }
+                    }
+                },
+                2,
+                0,
+            )
+            .await;
+
+        assert_eq!(result, Ok(3));
+        let events = events.lock().expect("event mutex poisoned");
+        assert!(matches!(
+            events.as_slice(),
+            [
+                CrawlEvent::RetryScheduled {
+                    action: RetryAction::Authenticate,
+                    attempt: 2,
+                    max_attempts: 3,
+                    ..
+                },
+                CrawlEvent::RetryScheduled {
+                    action: RetryAction::Authenticate,
+                    attempt: 3,
+                    max_attempts: 3,
+                    ..
+                }
+            ]
+        ));
     }
 }

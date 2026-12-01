@@ -41,7 +41,7 @@ config.validate()?;
 # Ok::<(), sat_crawler::ConfigError>(())
 ```
 
-`sat-crawler` does not persist credentials or downloaded files. Host applications provide event handlers and choose their own storage. See the [crawler package guide](crates/sat-crawler/README.md) for a complete integration. See the [CFDI package guide](crates/sat-cfdi/README.md) for parser examples.
+`sat-crawler` does not persist credentials or downloaded files. Host applications provide content handlers and choose their own storage. An optional `CrawlObserver` supplies typed lifecycle, retry, and progress events for UI or telemetry integrations. See the [crawler package guide](crates/sat-crawler/README.md) for a complete integration. See the [CFDI package guide](crates/sat-cfdi/README.md) for parser examples.
 
 ## CLI configuration
 

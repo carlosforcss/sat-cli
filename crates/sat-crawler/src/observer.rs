@@ -1,0 +1,104 @@
+use crate::{CrawlerType, Invoice};
+use chrono::NaiveDate;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// A stable, user-facing description of crawler execution.
+///
+/// Detailed developer diagnostics remain available through `tracing`.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub enum CrawlEvent {
+    Started {
+        operation: CrawlerType,
+    },
+    PhaseChanged {
+        phase: CrawlPhase,
+    },
+    RetryScheduled {
+        action: RetryAction,
+        /// One-based ordinal of the next attempt.
+        attempt: u32,
+        max_attempts: u32,
+        delay: Duration,
+    },
+    Progress {
+        progress: CrawlProgress,
+    },
+    Completed {
+        operation: CrawlerType,
+    },
+    Failed {
+        operation: CrawlerType,
+        error: String,
+    },
+}
+
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrawlPhase {
+    Validating,
+    LaunchingBrowser,
+    Authenticating,
+    QueryingIssuedInvoices,
+    QueryingReceivedInvoices,
+    DownloadingInvoices,
+    RequestingCsf,
+}
+
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetryAction {
+    Authenticate,
+    AuthenticateCsf,
+    FilterIssuedInvoices,
+    DownloadIssuedInvoicePage,
+    FilterReceivedInvoices,
+    DownloadReceivedInvoicePage,
+}
+
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub enum CrawlProgress {
+    DateRangeStarted {
+        direction: InvoiceDirection,
+        start: NaiveDate,
+        end: NaiveDate,
+    },
+    PageStarted {
+        current: u64,
+        total: u64,
+    },
+    InvoicesFound {
+        page: u64,
+        count: usize,
+    },
+    InvoiceDiscovered {
+        invoice: Box<Invoice>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvoiceDirection {
+    Issued,
+    Received,
+}
+
+/// Receives semantic crawler status events.
+///
+/// Implementations should return quickly. Applications that need asynchronous
+/// processing should forward events to a channel from this callback.
+pub trait CrawlObserver: Send + Sync {
+    fn on_event(&self, event: CrawlEvent);
+}
+
+impl<F> CrawlObserver for F
+where
+    F: Fn(CrawlEvent) + Send + Sync,
+{
+    fn on_event(&self, event: CrawlEvent) {
+        self(event);
+    }
+}
+
+pub type SharedCrawlObserver = Arc<dyn CrawlObserver>;

@@ -6,8 +6,9 @@ Reusable SAT portal automation library. The `sat-cli` crate is one consumer, not
 
 - `CrawlerConfig::new` is pure. Never add implicit config-file reads or writes.
 - The library never chooses download directories or writes downloaded documents.
-- Invoice and CSF bytes leave the crate through event handlers.
-- The library emits `tracing` events but never installs a subscriber.
+- Invoice and CSF bytes leave the crate through content event handlers.
+- User-facing lifecycle and progress leave through `CrawlObserver`.
+- Detailed diagnostics use `tracing`; the library never installs a subscriber.
 - CLI prompts, environment diagnostics, credential persistence, and file naming belong in `sat-cli`.
 
 ## Public API
@@ -47,6 +48,15 @@ Missing handlers fail before Chromium starts.
 
 The event payload owns its bytes so handlers may move content into asynchronous storage.
 
+## Crawl observer
+
+`CrawlObserver` is the status plane. It receives typed lifecycle, phase, retry, and progress events without document bytes. Callbacks are synchronous and must remain non-blocking; clients can forward events to a channel.
+
+Every observed `Crawler::run` emits `Started`, followed by exactly one `Completed` or `Failed` when the future returns normally. Never include credentials, cookies, CAPTCHA solutions, download tokens, XML, or PDF bytes in `CrawlEvent`.
+
+Keep developer diagnostics in structured `tracing` events. Never add a generic user-facing `Log(String)` event or require clients to parse diagnostic messages.
+
+
 ## Internal layout
 
 | File | Responsibility |
@@ -54,6 +64,7 @@ The event payload owns its bytes so handlers may move content into asynchronous 
 | `config.rs` | Public credentials/options/filters and typed validation errors |
 | `crawler.rs` | Operation dispatch, handler invariants, browser startup |
 | `events.rs` | Host integration traits and payloads |
+| `observer.rs` | Typed client-facing lifecycle, retry, and progress events |
 | `crawls/` | SAT workflows |
 | `utils.rs` | Private HTTP, date, captcha, and retry helpers |
 | `constants.rs` | Private SAT endpoints/selectors |

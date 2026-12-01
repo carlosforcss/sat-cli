@@ -1,5 +1,6 @@
 use crate::constants::LOGIN_URL;
-use crate::utils::{create_tmp_file, do_sleep, retry, solve_captcha};
+use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
+use crate::utils::{create_tmp_file, do_sleep, solve_captcha};
 use crate::Crawler;
 use chromiumoxide::{Browser, Page};
 
@@ -13,7 +14,7 @@ pub async fn try_to_login(
     page.wait_for_navigation().await?;
 
     // Set username
-    crawler.logger.info("Getting element input#rfc");
+    tracing::info!("Getting element input#rfc");
     let rfc_input = page.find_element("#rfc").await?;
     rfc_input.focus().await?;
     rfc_input
@@ -21,7 +22,7 @@ pub async fn try_to_login(
         .await?;
 
     // Set password
-    crawler.logger.info("Getting element input#password");
+    tracing::info!("Getting element input#password");
     let password_input = page.find_element("input#password").await?;
     password_input.focus().await?;
     password_input
@@ -29,7 +30,7 @@ pub async fn try_to_login(
         .await?;
 
     // Get the CAPTCHA image and submit it to the configured solver.
-    crawler.logger.info("Getting element #divCaptcha img");
+    tracing::info!("Getting element #divCaptcha img");
     let img_captcha = page.find_element("#divCaptcha img").await?;
     let img_src_content = img_captcha
         .attribute("src")
@@ -43,12 +44,12 @@ pub async fn try_to_login(
         .ok_or_else(|| std::io::Error::other("temporary CAPTCHA path is not UTF-8"))?;
     let captcha_code = solve_captcha(img_tmp_path).await?;
 
-    crawler.logger.info("Filling CAPTCHA input");
+    tracing::info!("Filling CAPTCHA input");
     let captcha_input = page.find_element("input#userCaptcha").await?;
     captcha_input.focus().await?;
     captcha_input.type_str(&captcha_code).await?;
 
-    crawler.logger.info("Submitting login form");
+    tracing::info!("Submitting login form");
     let submit_button = page.find_element("input#submit").await?;
     submit_button.focus().await?;
     submit_button.click().await?;
@@ -59,7 +60,7 @@ pub async fn try_to_login(
         .await?
         .ok_or_else(|| std::io::Error::other("browser page has no URL after login"))?;
     if page_url.contains("portalcfdi.facturaelectronica.sat.gob.mx") {
-        crawler.logger.info("Credentials are valid");
+        tracing::info!("Credentials are valid");
         return Ok(page);
     }
     let err_message = match page.find_element("#msgError").await {
@@ -69,13 +70,11 @@ pub async fn try_to_login(
             if let Ok(Some(error_text)) = error_text {
                 message = error_text;
             }
-            crawler
-                .logger
-                .info(&format!("Login failed with error: {message}"));
+            tracing::info!(%message, "login failed");
             message
         }
         Err(_) => {
-            crawler.logger.info("Login failed with unknown message");
+            tracing::info!("Login failed with unknown message");
             "Unknown error".to_string()
         }
     };
@@ -105,11 +104,11 @@ pub async fn try_to_login_with_fiel(
     let page = browser.new_page(LOGIN_URL).await?;
     page.wait_for_navigation().await?;
 
-    crawler.logger.info("Switching to FIEL login");
+    tracing::info!("Switching to FIEL login");
     page.find_element("#buttonFiel").await?.click().await?;
     page.wait_for_navigation().await?;
 
-    crawler.logger.info("Uploading certificate (.cer)");
+    tracing::info!("Uploading certificate (.cer)");
     let crt_input = page.find_element("#fileCertificate").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
@@ -118,7 +117,7 @@ pub async fn try_to_login_with_fiel(
             .build()?,
     )
     .await?;
-    crawler.logger.info("Uploading private key (.key)");
+    tracing::info!("Uploading private key (.key)");
 
     let key_input = page.find_element("#filePrivateKey").await?;
     page.execute(
@@ -129,14 +128,14 @@ pub async fn try_to_login_with_fiel(
     )
     .await?;
 
-    crawler.logger.info("Entering private key password");
+    tracing::info!("Entering private key password");
     let password_input = page.find_element("#privateKeyPassword").await?;
     password_input.focus().await?;
     password_input
         .type_str(crawler.config.credentials.password.as_str())
         .await?;
 
-    crawler.logger.info("Submitting FIEL login");
+    tracing::info!("Submitting FIEL login");
     page.find_element("#submit").await?.click().await?;
     do_sleep(5).await;
     page.wait_for_navigation().await?;
@@ -146,7 +145,7 @@ pub async fn try_to_login_with_fiel(
         .await?
         .ok_or_else(|| std::io::Error::other("browser page has no URL after FIEL login"))?;
     if page_url.contains("portalcfdi.facturaelectronica.sat.gob.mx") {
-        crawler.logger.info("FIEL login successful");
+        tracing::info!("FIEL login successful");
         return Ok(page);
     }
 
@@ -159,9 +158,7 @@ pub async fn try_to_login_with_fiel(
             .unwrap_or_else(|| "Unknown error".to_string()),
         Err(_) => "Unknown error".to_string(),
     };
-    crawler
-        .logger
-        .info(&format!("FIEL login failed: {}", &err_message));
+    tracing::info!(error = %err_message, "FIEL login failed");
     Err(Box::new(std::io::Error::other(format!(
         "FIEL login failed: {err_message}"
     ))))
@@ -171,11 +168,30 @@ pub async fn login(
     browser: &Browser,
     crawler: &Crawler,
 ) -> Result<Page, Box<dyn std::error::Error>> {
-    crawler.logger.info("Trying to login...");
+    crawler.emit(|| CrawlEvent::PhaseChanged {
+        phase: CrawlPhase::Authenticating,
+    });
+    tracing::info!("Trying to login...");
     match crawler.config.credentials.login_type {
-        crate::config::LoginType::Ciec => retry(|| try_to_login(browser, crawler), 3, 500).await,
+        crate::config::LoginType::Ciec => {
+            crawler
+                .retry(
+                    RetryAction::Authenticate,
+                    || try_to_login(browser, crawler),
+                    3,
+                    500,
+                )
+                .await
+        }
         crate::config::LoginType::Fiel => {
-            retry(|| try_to_login_with_fiel(browser, crawler), 3, 500).await
+            crawler
+                .retry(
+                    RetryAction::Authenticate,
+                    || try_to_login_with_fiel(browser, crawler),
+                    3,
+                    500,
+                )
+                .await
         }
     }
 }

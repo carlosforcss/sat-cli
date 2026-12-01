@@ -3,7 +3,7 @@ mod constants;
 mod crawler;
 mod crawls;
 pub mod events;
-mod logger;
+mod observer;
 mod utils;
 
 pub use crate::config::{
@@ -14,4 +14,8 @@ pub use crate::crawler::{Crawler, CrawlerError, CrawlerResponse, CrawlerType};
 pub use crate::events::{
     CsfEvent, CsfEventHandler, Invoice, InvoiceEvent, InvoiceEventHandler, SharedCsfEventHandler,
     SharedInvoiceEventHandler,
+};
+pub use crate::observer::{
+    CrawlEvent, CrawlObserver, CrawlPhase, CrawlProgress, InvoiceDirection, RetryAction,
+    SharedCrawlObserver,
 };
