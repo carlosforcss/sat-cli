@@ -24,7 +24,7 @@ config.validate()?;
 # Ok::<(), sat_crawler::ConfigError>(())
 ```
 
-FIEL credentials use `Credentials::fiel(username, password, crt_path, key_path)`. Validation checks non-empty credentials and requires existing certificate/key files.
+FIEL credentials use `Credentials::fiel(username, password, certificate, private_key)`, where each of `certificate` and `private_key` is a `FielSource` (`Path` or in-memory `Bytes`). Bytes are materialized into temporary `0600` files only for the duration of a login attempt (`FielSource::materialize`). Never log or serialize key bytes in events. Validation requires existing files or non-empty bytes.
 
 `Crawler::run` returns `Result<CrawlerResponse, CrawlerError>`. Never encode operation failure as `success: false`; callers must be able to use `?`.
 

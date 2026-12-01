@@ -1,6 +1,7 @@
+use crate::fiel::FielSource;
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -15,8 +16,12 @@ pub struct Credentials {
     pub login_type: LoginType,
     pub username: String,
     pub password: String,
-    pub crt_path: Option<PathBuf>,
-    pub key_path: Option<PathBuf>,
+    /// FIEL certificate (`.cer`), as a file path or in-memory bytes.
+    #[serde(alias = "crt_path")]
+    pub certificate: Option<FielSource>,
+    /// FIEL private key (`.key`), as a file path or in-memory bytes.
+    #[serde(alias = "key_path")]
+    pub private_key: Option<FielSource>,
 }
 
 impl Credentials {
@@ -25,23 +30,25 @@ impl Credentials {
             login_type: LoginType::Ciec,
             username: username.into(),
             password: password.into(),
-            crt_path: None,
-            key_path: None,
+            certificate: None,
+            private_key: None,
         }
     }
 
+    /// FIEL credentials. `certificate` and `private_key` accept a `PathBuf`/`&Path`
+    /// or `Vec<u8>` with the file contents.
     pub fn fiel(
         username: impl Into<String>,
         password: impl Into<String>,
-        crt_path: impl Into<PathBuf>,
-        key_path: impl Into<PathBuf>,
+        certificate: impl Into<FielSource>,
+        private_key: impl Into<FielSource>,
     ) -> Self {
         Self {
             login_type: LoginType::Fiel,
             username: username.into(),
             password: password.into(),
-            crt_path: Some(crt_path.into()),
-            key_path: Some(key_path.into()),
+            certificate: Some(certificate.into()),
+            private_key: Some(private_key.into()),
         }
     }
 }
@@ -53,8 +60,8 @@ impl fmt::Debug for Credentials {
             .field("login_type", &self.login_type)
             .field("username", &self.username)
             .field("password", &"[REDACTED]")
-            .field("crt_path", &self.crt_path)
-            .field("key_path", &self.key_path)
+            .field("certificate", &self.certificate)
+            .field("private_key", &self.private_key)
             .finish()
     }
 }
@@ -92,12 +99,16 @@ pub enum ConfigError {
     MissingUsername,
     #[error("password is required")]
     MissingPassword,
-    #[error("FIEL login requires a certificate path")]
+    #[error("FIEL login requires a certificate")]
     MissingCertificate,
+    #[error("FIEL certificate is empty")]
+    EmptyCertificate,
     #[error("FIEL certificate file not found: {0}")]
     CertificateNotFound(PathBuf),
-    #[error("FIEL login requires a private key path")]
+    #[error("FIEL login requires a private key")]
     MissingPrivateKey,
+    #[error("FIEL private key is empty")]
+    EmptyPrivateKey,
     #[error("FIEL private key file not found: {0}")]
     PrivateKeyNotFound(PathBuf),
     #[error("start date {start} must not be after end date {end}")]
@@ -131,10 +142,15 @@ impl CrawlerConfigBuilder {
         mut self,
         username: impl Into<String>,
         password: impl Into<String>,
-        crt_path: impl Into<PathBuf>,
-        key_path: impl Into<PathBuf>,
+        certificate: impl Into<FielSource>,
+        private_key: impl Into<FielSource>,
     ) -> Self {
-        self.credentials = Some(Credentials::fiel(username, password, crt_path, key_path));
+        self.credentials = Some(Credentials::fiel(
+            username,
+            password,
+            certificate,
+            private_key,
+        ));
         self
     }
 
@@ -175,14 +191,16 @@ impl CrawlerConfig {
             return Err(ConfigError::MissingPassword);
         }
         if self.credentials.login_type == LoginType::Fiel {
-            validate_fiel_path(
-                self.credentials.crt_path.as_deref(),
+            validate_fiel_source(
+                self.credentials.certificate.as_ref(),
                 ConfigError::MissingCertificate,
+                ConfigError::EmptyCertificate,
                 ConfigError::CertificateNotFound,
             )?;
-            validate_fiel_path(
-                self.credentials.key_path.as_deref(),
+            validate_fiel_source(
+                self.credentials.private_key.as_ref(),
                 ConfigError::MissingPrivateKey,
+                ConfigError::EmptyPrivateKey,
                 ConfigError::PrivateKeyNotFound,
             )?;
         }
@@ -201,16 +219,17 @@ impl CrawlerFilters {
     }
 }
 
-fn validate_fiel_path(
-    path: Option<&Path>,
+fn validate_fiel_source(
+    source: Option<&FielSource>,
     missing: ConfigError,
+    empty: ConfigError,
     not_found: fn(PathBuf) -> ConfigError,
 ) -> Result<(), ConfigError> {
-    let path = path.ok_or(missing)?;
-    if !path.is_file() {
-        return Err(not_found(path.to_path_buf()));
+    match source.ok_or(missing)? {
+        FielSource::Path(path) if !path.is_file() => Err(not_found(path.clone())),
+        FielSource::Bytes(bytes) if bytes.is_empty() => Err(empty),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -225,6 +244,39 @@ mod tests {
 
         assert!(output.contains("[REDACTED]"));
         assert!(!output.contains("top-secret"));
+    }
+
+    #[test]
+    fn fiel_credentials_accept_in_memory_content() {
+        let config = CrawlerConfig::new(
+            Credentials::fiel("RFC123", "secret", b"cer".to_vec(), b"key".to_vec()),
+            Default::default(),
+        );
+
+        assert_eq!(config.validate(), Ok(()));
+    }
+
+    #[test]
+    fn fiel_credentials_reject_empty_content() {
+        let config = CrawlerConfig::new(
+            Credentials::fiel("RFC123", "secret", Vec::new(), b"key".to_vec()),
+            Default::default(),
+        );
+
+        assert_eq!(config.validate(), Err(ConfigError::EmptyCertificate));
+    }
+
+    #[test]
+    fn legacy_config_json_with_path_fields_still_loads() {
+        let json = r#"{"login_type":"Fiel","username":"R","password":"p",
+            "crt_path":"/a.cer","key_path":"/a.key"}"#;
+
+        let credentials: Credentials = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            credentials.certificate,
+            Some(FielSource::Path(PathBuf::from("/a.cer")))
+        );
     }
 
     #[test]

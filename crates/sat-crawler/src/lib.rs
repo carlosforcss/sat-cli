@@ -3,6 +3,7 @@ mod constants;
 mod crawler;
 mod crawls;
 pub mod events;
+mod fiel;
 mod observer;
 mod utils;
 
@@ -15,6 +16,7 @@ pub use crate::events::{
     CsfEvent, CsfEventHandler, Invoice, InvoiceEvent, InvoiceEventHandler, SharedCsfEventHandler,
     SharedInvoiceEventHandler,
 };
+pub use crate::fiel::FielSource;
 pub use crate::observer::{
     CrawlEvent, CrawlObserver, CrawlPhase, CrawlProgress, InvoiceDirection, RetryAction,
     SharedCrawlObserver,

@@ -8,12 +8,13 @@ use args::{Cli, Commands, CrawlArgs, CrawlCommands};
 use clap::Parser;
 use crawl_observer::CliCrawlObserver;
 use sat_crawler::{
-    Crawler, CrawlerConfig, CrawlerFilters, CrawlerOptions, CrawlerType, Credentials, LoginType,
+    Crawler, CrawlerConfig, CrawlerFilters, CrawlerOptions, CrawlerType, Credentials, FielSource,
+    LoginType,
 };
 use std::env;
 use std::error::Error;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use tracing_subscriber::EnvFilter;
 
@@ -117,10 +118,10 @@ fn apply_args_to_config(config: &mut CrawlerConfig, args: CrawlArgs) -> Result<(
         config.credentials.password = password;
     }
     if let Some(path) = args.crt {
-        config.credentials.crt_path = Some(resolve_path(&path)?);
+        config.credentials.certificate = Some(resolve_path(&path)?.into());
     }
     if let Some(path) = args.key {
-        config.credentials.key_path = Some(resolve_path(&path)?);
+        config.credentials.private_key = Some(resolve_path(&path)?.into());
     }
     if let Some(login_type) = args.login_type {
         config.credentials.login_type = login_type;
@@ -199,8 +200,8 @@ fn run_doctor() -> Result<(), Box<dyn Error>> {
     }
 
     if config.credentials.login_type == LoginType::Fiel {
-        report_file("Certificate", config.credentials.crt_path.as_deref());
-        report_file("Private key", config.credentials.key_path.as_deref());
+        report_file("Certificate", config.credentials.certificate.as_ref());
+        report_file("Private key", config.credentials.private_key.as_ref());
     }
 
     match env::var_os("SATCLI_DOCUMENTS_FOLDER") {
@@ -213,12 +214,20 @@ fn run_doctor() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn report_file(label: &str, path: Option<&Path>) {
-    match path {
-        Some(path) if path.is_file() => println!("  [ok] {label} file exists: {}", path.display()),
-        Some(path) => println!("  [!]  {label} file not found: {}", path.display()),
+fn report_file(label: &str, source: Option<&FielSource>) {
+    match source {
+        Some(FielSource::Path(path)) if path.is_file() => {
+            println!("  [ok] {label} file exists: {}", path.display())
+        }
+        Some(FielSource::Path(path)) => {
+            println!("  [!]  {label} file not found: {}", path.display())
+        }
+        Some(FielSource::Bytes(bytes)) if !bytes.is_empty() => {
+            println!("  [ok] {label} provided in memory ({} bytes)", bytes.len())
+        }
+        Some(FielSource::Bytes(_)) => println!("  [!]  {label} is empty"),
         None => println!(
-            "  [!]  FIEL login requires a {} path",
+            "  [!]  FIEL login requires a {}",
             label.to_ascii_lowercase()
         ),
     }

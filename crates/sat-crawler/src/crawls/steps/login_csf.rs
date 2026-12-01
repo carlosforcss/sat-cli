@@ -84,18 +84,21 @@ async fn try_to_login_csf_with_fiel(
     browser: &Browser,
     crawler: &Crawler,
 ) -> Result<Page, Box<dyn std::error::Error>> {
-    let crt_path = crawler
+    // Held until the function returns: the browser reads the files when the form is submitted.
+    let certificate = crawler
         .config
         .credentials
-        .crt_path
-        .as_deref()
-        .ok_or("FIEL login requires a certificate path")?;
-    let key_path = crawler
+        .certificate
+        .as_ref()
+        .ok_or("FIEL login requires a certificate")?
+        .materialize(".cer")?;
+    let private_key = crawler
         .config
         .credentials
-        .key_path
-        .as_deref()
-        .ok_or("FIEL login requires a key path")?;
+        .private_key
+        .as_ref()
+        .ok_or("FIEL login requires a private key")?
+        .materialize(".key")?;
 
     let page = browser.new_page(CSF_FIEL_LOGIN_URL).await?;
     page.wait_for_navigation().await?;
@@ -105,7 +108,7 @@ async fn try_to_login_csf_with_fiel(
     let crt_input = page.find_element("#fileCertificate").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(crt_path.to_string_lossy().into_owned())
+            .file(certificate.upload_path())
             .backend_node_id(crt_input.backend_node_id)
             .build()?,
     )
@@ -115,7 +118,7 @@ async fn try_to_login_csf_with_fiel(
     let key_input = page.find_element("#filePrivateKey").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(key_path.to_string_lossy().into_owned())
+            .file(private_key.upload_path())
             .backend_node_id(key_input.backend_node_id)
             .build()?,
     )

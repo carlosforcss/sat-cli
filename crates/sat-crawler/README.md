@@ -78,19 +78,27 @@ Invoice download operations require an `InvoiceEventHandler`; CSF downloads requ
 
 ```rust,no_run
 use sat_crawler::{CrawlerConfig, Credentials};
+use std::path::Path;
 
-let config = CrawlerConfig::new(
-    Credentials::fiel(
-        "RFC123456789",
-        "private-key-password",
-        "/secure/certificate.cer",
-        "/secure/private.key",
-    ),
-    Default::default(),
+// From files on disk.
+let from_files = Credentials::fiel(
+    "RFC123456789",
+    "private-key-password",
+    Path::new("/secure/certificate.cer"),
+    Path::new("/secure/private.key"),
 );
-config.validate()?;
+
+// From content held in memory (database, secret manager, request payload).
+let cer_bytes: Vec<u8> = vec![/* .cer contents */];
+let key_bytes: Vec<u8> = vec![/* .key contents */];
+let from_memory = Credentials::fiel("RFC123456789", "private-key-password", cer_bytes, key_bytes);
+
+CrawlerConfig::new(from_memory, Default::default()).validate()?;
+# let _ = from_files;
 # Ok::<(), sat_crawler::ConfigError>(())
 ```
+
+The SAT form requires a file upload, so in-memory content is written to a private (`0600` on Unix) temporary file for each login attempt and deleted as soon as the attempt ends. The bytes are zeroed when the credentials are dropped and redacted from `Debug` output.
 
 `CrawlerConfig::new` is pure: it does not read or write configuration files. Configuration persistence belongs to the host application.
 
