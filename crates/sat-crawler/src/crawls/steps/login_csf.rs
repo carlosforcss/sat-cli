@@ -19,22 +19,28 @@ async fn try_to_login_csf(
     let rfc_input = page.find_element("input[name='Ecom_User_ID']").await?;
     rfc_input.focus().await?;
     rfc_input
-        .type_str(crawler.config.credentials.username.clone())
+        .type_str(crawler.config.credentials.username.as_str())
         .await?;
 
     crawler.logger.info("CSF login: filling password");
     let password_input = page.find_element("input[name='Ecom_Password']").await?;
     password_input.focus().await?;
     password_input
-        .type_str(crawler.config.credentials.password.clone())
+        .type_str(crawler.config.credentials.password.as_str())
         .await?;
 
     crawler.logger.info("CSF login: solving CAPTCHA");
     let img_captcha = page.find_element("#divCaptcha img").await?;
-    let img_src_content = img_captcha.attribute("src").await?.unwrap();
+    let img_src_content = img_captcha
+        .attribute("src")
+        .await?
+        .ok_or_else(|| std::io::Error::other("CAPTCHA image has no src attribute"))?;
     let img_base64 = img_src_content.replace("data:image/jpeg;base64,", "");
-    let img_tmp_file = create_tmp_file(&img_base64).await?;
-    let img_tmp_path = img_tmp_file.path().to_str().unwrap();
+    let img_tmp_file = create_tmp_file(&img_base64)?;
+    let img_tmp_path = img_tmp_file
+        .path()
+        .to_str()
+        .ok_or_else(|| std::io::Error::other("temporary CAPTCHA path is not UTF-8"))?;
     let captcha_code = solve_captcha(img_tmp_path).await?;
 
     crawler.logger.info("CSF login: filling CAPTCHA");
@@ -72,10 +78,9 @@ async fn try_to_login_csf(
         .logger
         .info(&format!("CSF login failed: {}", &err_message));
 
-    Err(Box::new(std::io::Error::new(
-        std::io::ErrorKind::Other,
-        format!("CSF login failed: {}", err_message),
-    )))
+    Err(Box::new(std::io::Error::other(format!(
+        "CSF login failed: {err_message}"
+    ))))
 }
 
 async fn try_to_login_csf_with_fiel(
@@ -105,7 +110,7 @@ async fn try_to_login_csf_with_fiel(
     let crt_input = page.find_element("#fileCertificate").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(crt_path)
+            .file(crt_path.to_string_lossy().into_owned())
             .backend_node_id(crt_input.backend_node_id)
             .build()?,
     )
@@ -117,7 +122,7 @@ async fn try_to_login_csf_with_fiel(
     let key_input = page.find_element("#filePrivateKey").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(key_path)
+            .file(key_path.to_string_lossy().into_owned())
             .backend_node_id(key_input.backend_node_id)
             .build()?,
     )
@@ -129,7 +134,7 @@ async fn try_to_login_csf_with_fiel(
     let password_input = page.find_element("#privateKeyPassword").await?;
     password_input.focus().await?;
     password_input
-        .type_str(crawler.config.credentials.password.clone())
+        .type_str(crawler.config.credentials.password.as_str())
         .await?;
 
     crawler.logger.info("CSF FIEL login: submitting form");
@@ -161,10 +166,9 @@ async fn try_to_login_csf_with_fiel(
         .logger
         .info(&format!("CSF FIEL login failed: {}", &err_message));
 
-    Err(Box::new(std::io::Error::new(
-        std::io::ErrorKind::Other,
-        format!("CSF FIEL login failed: {}", err_message),
-    )))
+    Err(Box::new(std::io::Error::other(format!(
+        "CSF FIEL login failed: {err_message}"
+    ))))
 }
 
 pub async fn login_csf(

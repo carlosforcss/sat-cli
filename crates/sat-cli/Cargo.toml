@@ -1,16 +1,24 @@
 [package]
 name = "sat-cli"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Command-line client for Mexican SAT documents"
+readme = "README.md"
+include = ["src/**", "README.md"]
+keywords = ["sat", "cfdi", "mexico", "tax", "cli"]
+categories = ["command-line-utilities"]
 
 [dependencies]
-tokio = { version = "1", features = ["full"] }
-satcrawler = { path = "../sat-crawler"}
-sat-cfdi = { path = "../sat-cfdi" }
-tracing = "0.1.44"
-serde_json = "1.0.149"
-cargo = "0.95.0"
+async-trait.workspace = true
+chrono.workspace = true
 clap = { version = "=4.5.55", features = ["derive"] }
+dirs = "6.0.0"
 rpassword = "7"
-chrono = "0.4"
-async-trait = "0.1"
+sat-cfdi = { version = "0.1.0", path = "../sat-cfdi" }
+sat-crawler = { version = "0.1.0", path = "../sat-crawler" }
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

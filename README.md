@@ -1,90 +1,120 @@
-# SAT CLI
-Open Source project to crawl over the Mexican Tax Service.
+# SAT CLI workspace
+
+Rust tools for Mexican SAT workflows. The workspace is package-first: reusable behavior lives in library crates, while `sat-cli` owns terminal prompts, local configuration, and filesystem output.
+
+| Crate | Type | Responsibility |
+|---|---|---|
+| [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF retrieval, events, and typed runtime errors |
+| [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI XML parsing and complement models |
+| [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
 
 > [!WARNING]
-> This tool is in active development, so there's just a lot of things either not defined or not working
-> completely. If you want to collaborate feel free to reach out or open a PR :)
+> SAT pages and authentication flows change without notice. Treat this project as active development and test portal workflows before production use.
 
-## Installation
+## Build the CLI
 
 ```bash
 git clone https://github.com/carlosforcss/sat-cli.git
 cd sat-cli
-cargo build --release
-cp target/release/sat-cli /usr/local/bin/sat-cli
+cargo build --release --package sat-cli
+install target/release/sat-cli /usr/local/bin/sat-cli
 ```
 
-## Configuration
+## Use the libraries
+
+Add one or both packages to another Rust project:
+
+```toml
+[dependencies]
+sat-crawler = "0.1"
+sat-cfdi = "0.1"
+```
+
+```rust,no_run
+use sat_crawler::{CrawlerConfig, Credentials};
+
+let config = CrawlerConfig::new(
+    Credentials::ciec("RFC123456789", "secret"),
+    Default::default(),
+);
+config.validate()?;
+# Ok::<(), sat_crawler::ConfigError>(())
+```
+
+`sat-crawler` does not persist credentials or downloaded files. Host applications provide event handlers and choose their own storage. See the [crawler package guide](crates/sat-crawler/README.md) for a complete integration. See the [CFDI package guide](crates/sat-cfdi/README.md) for parser examples.
+
+## CLI configuration
 
 ```bash
 export TWOCAPTCHA_API_KEY=your_2captcha_api_key
-export SATCLI_DOCUMENTS_FOLDER=/absolute/path/to/downloads  # optional, defaults to ~/sat-cli/documents/
+export SATCLI_DOCUMENTS_FOLDER=/absolute/path/to/downloads # optional
+sat-cli config
 ```
 
-Run `sat-cli config` to save credentials interactively. Saved credentials are loaded automatically
-and can be overridden per-command with flags.
+Without `SATCLI_DOCUMENTS_FOLDER`, downloads are stored under `~/sat-cli/documents/<RFC>/`. Saved CLI credentials live at `~/sat-cli/config.json`. These paths are CLI policy, not library behavior.
 
 ## Commands
 
-### doctor
+### Diagnose the environment
+
 ```bash
 sat-cli doctor
 ```
-Checks environment configuration and reports any issues (API key, credentials, FIEL certificate paths).
 
-### config
-```bash
-sat-cli config
-```
-Interactive prompt to save credentials (RFC, password, login type, FIEL certificate paths) to `~/sat-cli/config.json`.
+Checks the captcha key, saved credentials, FIEL paths, and download-folder configuration.
 
-### crawl validate-credentials
+### Validate credentials
+
 ```bash
 sat-cli crawl validate-credentials
 sat-cli crawl validate-credentials --username RFCXXXX --password PASSXXXXX
-sat-cli crawl validate-credentials --username RFCXXXX --password PASSXXXXX --login-type fiel --crt ~/certs/cert.cer --key ~/certs/key.key
+sat-cli crawl validate-credentials \
+  --login-type fiel \
+  --username RFCXXXX \
+  --password KEY_PASSWORD \
+  --crt ~/certs/certificate.cer \
+  --key ~/certs/private.key
 ```
-Validates that the configured credentials can log in to the SAT portal. Run `sat-cli config` first
-to save credentials — including FIEL certificate paths for FIEL login.
 
-### crawl download-invoices
+Command flags override saved values for that invocation.
+Use `--head` to show Chromium or `--no-sandbox` when the host environment cannot provide a Chromium sandbox.
+
+
+### Download invoices
+
 ```bash
 sat-cli crawl download-invoices
-sat-cli crawl download-invoices --start-date 01/01/2024 --end-date 31/12/2024
-```
-Downloads all issued and received invoices to the documents folder.
-
-### crawl download-issued-invoices
-```bash
-sat-cli crawl download-issued-invoices
+sat-cli crawl download-invoices --start-date 01/01/2025 --end-date 31/03/2025
 sat-cli crawl download-issued-invoices --start-date 01/01/2025
+sat-cli crawl download-received-invoices --end-date 31/03/2025
 ```
-Downloads only issued invoices.
 
-### crawl download-received-invoices
+Dates use `dd/mm/YYYY`. A start date after the end date is rejected before launching Chromium.
+
+### Download the CSF
+
 ```bash
-sat-cli crawl download-received-invoices
-sat-cli crawl download-received-invoices --start-date 01/01/2025 --end-date 31/03/2025
+sat-cli crawl download-csf
 ```
-Downloads only received invoices.
 
-## Common flags
+Writes `csf.pdf` to the configured download folder.
 
-All `crawl` subcommands accept:
+### Parse CFDI XML
 
-| Flag | Description |
-|---|---|
-| `--username` | RFC (overrides config) |
-| `--password` | Password (overrides config) |
-| `--login-type` | `ciec` or `fiel` (overrides config) |
-| `--crt` | Path to FIEL certificate `.cer` (overrides config) |
-| `--key` | Path to FIEL private key `.key` (overrides config) |
-| `--headless` | Run browser in headless mode |
-| `--sandbox` | Run browser with sandbox enabled |
+```bash
+sat-cli parse invoice.xml
+sat-cli parse invoice.xml --compact
+sat-cli parse ./invoices
+```
 
-Download commands additionally accept:
+A single file prints JSON. Directory mode sorts `.xml` files by path and emits one compact JSON object per line. Any unreadable or invalid entry makes the command fail after reporting all failed entries.
 
-| Flag | Format | Description |
-|---|---|---|
-| `--start-date` | `dd/mm/YYYY` | Skip invoices issued before this date |
-| `--end-date` | `dd/mm/YYYY` | Skip invoices issued after this date |
+## Development checks
+
+```bash
+cargo fmt --all --check
+cargo test --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+cargo package --package sat-crawler --allow-dirty
+cargo package --package sat-cfdi --allow-dirty
+```

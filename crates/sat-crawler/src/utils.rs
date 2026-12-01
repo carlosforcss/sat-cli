@@ -1,15 +1,11 @@
 use crate::config::CrawlerFilters;
-use crate::constants::{
-    DEFAULT_DOCUMENTS_FOLDER, DOCUMENTS_ENV_VAR, FILTER_START_YEAR, MX_DATE_FORMAT,
-};
+use crate::constants::{FILTER_START_YEAR, MX_DATE_FORMAT};
 use base64::{engine::general_purpose, Engine as _};
 use chromiumoxide::cdp::browser_protocol::network::Cookie;
 use chrono::Datelike;
-use dirs;
 use std::error::Error;
 use std::future::Future;
 use std::{env, fs};
-use tempfile;
 use tokio::time::{sleep, Duration};
 use tracing::info;
 use twocaptcha::{TwoCaptcha, TwoCaptchaConfig};
@@ -18,42 +14,29 @@ pub async fn do_sleep(duration: u64) {
     sleep(Duration::from_secs(duration)).await;
 }
 
-pub async fn create_tmp_file(
+pub fn create_tmp_file(
     image_base64: &str,
 ) -> Result<tempfile::NamedTempFile, Box<dyn std::error::Error>> {
     let file_content = general_purpose::STANDARD.decode(image_base64)?;
     let tmp_file = tempfile::Builder::new().suffix(".jpg").tempfile()?;
-    info!("Tep file: {:?}", &tmp_file);
+    info!(path = ?tmp_file.path(), "created temporary captcha image");
     fs::write(&tmp_file, file_content)?;
     Ok(tmp_file)
 }
 
 pub async fn solve_captcha(image_path: &str) -> Result<String, Box<dyn std::error::Error>> {
-    let twocaptcha_api_key =
-        env::var("TWOCAPTCHA_API_KEY").expect("NO TWOCAPTCHA_API_KEY env variable found");
+    let twocaptcha_api_key = env::var("TWOCAPTCHA_API_KEY").map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "TWOCAPTCHA_API_KEY environment variable is not set",
+        )
+    })?;
     let solver = TwoCaptcha::new(twocaptcha_api_key, TwoCaptchaConfig::default());
     let result = solver.normal(image_path, None).await?;
 
-    if let Some(code) = result.code {
-        return Ok(code);
-    }
-    return Err("NO code found in captcha result".into());
-}
-
-pub fn get_download_folder(addition: Option<String>) -> String {
-    let home = dirs::home_dir();
-    let mut default_folder = DEFAULT_DOCUMENTS_FOLDER.to_string();
-    let mut download_path = default_folder.clone();
-    if let Some(addition) = addition {
-        default_folder.push_str(&addition);
-        download_path.push_str(&addition);
-    }
-    if env::var(DOCUMENTS_ENV_VAR).is_ok() {
-        download_path = env::var(DOCUMENTS_ENV_VAR).unwrap();
-    } else if let Some(home_path) = home {
-        download_path = home_path.join(default_folder).to_str().unwrap().to_string();
-    }
-    return download_path;
+    result
+        .code
+        .ok_or_else(|| "captcha provider returned no solution".into())
 }
 
 pub fn set_mx_date_format(date: chrono::NaiveDate) -> String {
@@ -78,15 +61,6 @@ pub fn get_all_date_filters() -> Vec<(String, String)> {
     ));
     filters.reverse();
     filters
-}
-
-pub fn parse_date(s: &str) -> Result<chrono::NaiveDate, String> {
-    chrono::NaiveDate::parse_from_str(s, MX_DATE_FORMAT).map_err(|_| {
-        format!(
-            "Invalid date '{}': expected format dd/mm/YYYY (e.g. 01/01/2024)",
-            s
-        )
-    })
 }
 
 pub fn apply_date_filter(
@@ -152,17 +126,18 @@ where
     loop {
         match f().await {
             Ok(result) => return Ok(result),
-            Err(e) if attempts < max_retries => {
+            Err(error) if attempts < max_retries => {
                 attempts += 1;
-                println!(
-                    "Attempt {} failed: {:?}. Retrying in {} seconds...",
-                    attempts,
-                    e,
-                    delay.as_secs()
+                tracing::warn!(
+                    attempt = attempts,
+                    max_retries,
+                    delay_ms = mil_delay,
+                    ?error,
+                    "operation failed; retrying"
                 );
                 sleep(delay).await;
             }
-            Err(e) => return Err(e),
+            Err(error) => return Err(error),
         }
     }
 }

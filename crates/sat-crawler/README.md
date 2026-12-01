@@ -1,0 +1,127 @@
+# sat-crawler
+
+Reusable asynchronous Rust client for selected Mexican SAT portal workflows:
+
+- validate CIEC or FIEL credentials;
+- download issued and received CFDI XML/PDF files;
+- download the Constancia de Situación Fiscal (CSF) PDF.
+
+The crate does not choose storage paths, write downloaded documents, or install a global logger. Applications receive content through event handlers and can subscribe to the crate's `tracing` events.
+
+## Installation
+
+```toml
+[dependencies]
+sat-crawler = "0.1"
+async-trait = "0.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+Captcha solving requires `TWOCAPTCHA_API_KEY` in the process environment.
+
+## Download invoices
+
+```rust,no_run
+use async_trait::async_trait;
+use sat_crawler::{
+    Crawler, CrawlerConfig, CrawlerType, Credentials, Invoice, InvoiceEvent,
+    InvoiceEventHandler,
+};
+use std::sync::Arc;
+
+struct Handler;
+
+#[async_trait]
+impl InvoiceEventHandler for Handler {
+    async fn should_download(&self, invoice: &Invoice) -> bool {
+        // Check application storage here to avoid duplicate downloads.
+        !invoice.uuid.is_empty()
+    }
+
+    async fn on_invoice_event(&self, event: InvoiceEvent) {
+        match event {
+            InvoiceEvent::XmlDownloaded { invoice, content } => {
+                println!("received {} XML bytes for {}", content.len(), invoice.uuid);
+            }
+            InvoiceEvent::PdfDownloaded { invoice, content } => {
+                println!("received {} PDF bytes for {}", content.len(), invoice.uuid);
+            }
+            InvoiceEvent::XmlDownloadFailed { invoice, error }
+            | InvoiceEvent::PdfDownloadFailed { invoice, error } => {
+                eprintln!("download failed for {}: {error}", invoice.uuid);
+            }
+            InvoiceEvent::Skipped { invoice } => println!("skipped {}", invoice.uuid),
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let config = CrawlerConfig::new(
+        Credentials::ciec("RFC123456789", "secret"),
+        Default::default(),
+    );
+
+    let report = Crawler::new(CrawlerType::DownloadReceivedInvoices, config)
+        .with_event_handler(Arc::new(Handler))
+        .run()
+        .await?;
+
+    println!("{}", report.message);
+    Ok(())
+}
+```
+
+Invoice download operations require an `InvoiceEventHandler`; CSF downloads require a `CsfEventHandler`. Missing handlers fail before a browser is launched, preventing downloaded bytes from being silently discarded.
+
+## FIEL credentials
+
+```rust,no_run
+use sat_crawler::{CrawlerConfig, Credentials};
+
+let config = CrawlerConfig::new(
+    Credentials::fiel(
+        "RFC123456789",
+        "private-key-password",
+        "/secure/certificate.cer",
+        "/secure/private.key",
+    ),
+    Default::default(),
+);
+config.validate()?;
+# Ok::<(), sat_crawler::ConfigError>(())
+```
+
+`CrawlerConfig::new` is pure: it does not read or write configuration files. Configuration persistence belongs to the host application.
+
+## Date filters
+
+```rust,no_run
+use chrono::NaiveDate;
+use sat_crawler::{Crawler, CrawlerFilters};
+# use sat_crawler::{CrawlerConfig, CrawlerType, Credentials, InvoiceEventHandler};
+# use std::sync::Arc;
+# let config = CrawlerConfig::new(Credentials::ciec("RFC", "password"), Default::default());
+# struct Handler;
+# #[async_trait::async_trait]
+# impl InvoiceEventHandler for Handler { async fn on_invoice_event(&self, _: sat_crawler::InvoiceEvent) {} }
+
+let filters = CrawlerFilters {
+    start_date: NaiveDate::from_ymd_opt(2025, 1, 1),
+    end_date: NaiveDate::from_ymd_opt(2025, 1, 31),
+};
+
+let crawler = Crawler::new(CrawlerType::DownloadIssuedInvoices, config)
+    .with_filters(filters)
+    .with_event_handler(Arc::new(Handler));
+```
+
+A reversed date range returns `ConfigError::InvalidDateRange`.
+
+## Observability
+
+The crate emits diagnostics through `tracing` and never installs a subscriber. Binary applications decide formatting and filtering:
+
+```rust,no_run
+tracing_subscriber::fmt::init();
+```

@@ -62,30 +62,28 @@ pub fn parse_complement(inner_xml: &str, inherited_ns: &str) -> Result<Complemen
 
     loop {
         match reader.read_resolved_event_into(&mut buf) {
-            Ok((ns, Event::Start(ref e))) => {
+            Ok((ns, Event::Start(element))) => {
                 depth += 1;
                 if depth == 2 {
-                    let ns_uri = bound_ns_uri(ns);
-                    let ln = e.local_name();
-                    let local = std::str::from_utf8(ln.as_ref()).unwrap_or("");
-                    dispatch_into(&mut complement, &ns_uri, local, inner_xml);
+                    let namespace = bound_ns_uri(ns)?;
+                    let local_name = element.local_name();
+                    let local = std::str::from_utf8(local_name.as_ref()).map_err(xml_error)?;
+                    dispatch_into(&mut complement, &namespace, local, inner_xml)?;
                 }
             }
-            Ok((ns, Event::Empty(ref e))) => {
+            Ok((ns, Event::Empty(element))) => {
                 if depth == 1 {
-                    let ns_uri = bound_ns_uri(ns);
-                    let ln = e.local_name();
-                    let local = std::str::from_utf8(ln.as_ref()).unwrap_or("");
-                    dispatch_into(&mut complement, &ns_uri, local, inner_xml);
+                    let namespace = bound_ns_uri(ns)?;
+                    let local_name = element.local_name();
+                    let local = std::str::from_utf8(local_name.as_ref()).map_err(xml_error)?;
+                    dispatch_into(&mut complement, &namespace, local, inner_xml)?;
                 }
             }
             Ok((_, Event::End(_))) => {
-                if depth > 0 {
-                    depth -= 1;
-                }
+                depth = depth.saturating_sub(1);
             }
             Ok((_, Event::Eof)) => break,
-            Err(_) => break,
+            Err(error) => return Err(xml_error(error)),
             _ => {}
         }
         buf.clear();
@@ -94,42 +92,47 @@ pub fn parse_complement(inner_xml: &str, inherited_ns: &str) -> Result<Complemen
     Ok(complement)
 }
 
-fn bound_ns_uri(ns: ResolveResult<'_>) -> String {
+fn bound_ns_uri(ns: ResolveResult<'_>) -> Result<String, CfdiError> {
     match ns {
-        ResolveResult::Bound(n) => std::str::from_utf8(n.as_ref()).unwrap_or("").to_string(),
-        _ => String::new(),
+        ResolveResult::Bound(namespace) => std::str::from_utf8(namespace.as_ref())
+            .map(str::to_owned)
+            .map_err(xml_error),
+        _ => Ok(String::new()),
     }
 }
 
-fn dispatch_into(complement: &mut Complement, ns_uri: &str, local: &str, inner_xml: &str) {
-    let elem_xml = capture_element(inner_xml, local);
-    match ns_uri {
+fn dispatch_into(
+    complement: &mut Complement,
+    namespace: &str,
+    local_name: &str,
+    inner_xml: &str,
+) -> Result<(), CfdiError> {
+    let element_xml = capture_element(inner_xml, local_name);
+    match namespace {
         NS_FISCAL_STAMP => {
-            if let Ok(s) = quick_xml::de::from_str::<FiscalStamp>(&elem_xml) {
-                complement.uuid = Some(s.uuid);
-                complement.stamp_date = Some(s.stamp_date);
-                complement.sat_certificate_number = Some(s.sat_certificate_number);
-                complement.cfdi_seal = Some(s.cfdi_seal);
-                complement.sat_seal = Some(s.sat_seal);
-            }
+            let stamp = quick_xml::de::from_str::<FiscalStamp>(&element_xml)?;
+            complement.uuid = Some(stamp.uuid);
+            complement.stamp_date = Some(stamp.stamp_date);
+            complement.sat_certificate_number = Some(stamp.sat_certificate_number);
+            complement.cfdi_seal = Some(stamp.cfdi_seal);
+            complement.sat_seal = Some(stamp.sat_seal);
         }
         NS_PAYROLL => {
-            if let Ok(p) = quick_xml::de::from_str::<PayrollComplement>(&elem_xml) {
-                complement.payroll = Some(p);
-            }
+            complement.payroll = Some(quick_xml::de::from_str(&element_xml)?);
         }
         NS_PAYMENTS => {
-            if let Ok(p) = quick_xml::de::from_str::<PaymentsComplement>(&elem_xml) {
-                complement.payments = Some(p);
-            }
+            complement.payments = Some(quick_xml::de::from_str(&element_xml)?);
         }
         NS_FREIGHT => {
-            if let Ok(f) = quick_xml::de::from_str::<FreightTransportComplement>(&elem_xml) {
-                complement.freight_transport = Some(f);
-            }
+            complement.freight_transport = Some(quick_xml::de::from_str(&element_xml)?);
         }
         _ => {}
     }
+    Ok(())
+}
+
+fn xml_error(error: impl std::fmt::Display) -> CfdiError {
+    CfdiError::Xml(quick_xml::DeError::Custom(error.to_string()))
 }
 
 fn capture_element(xml: &str, local_name: &str) -> String {
@@ -167,5 +170,21 @@ fn capture_element(xml: &str, local_name: &str) -> String {
     match end {
         Some(end) => xml[start..end].to_string(),
         None => xml[start..].to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_known_complement_is_rejected() {
+        let xml = concat!(
+            r#"<tfd:TimbreFiscalDigital "#,
+            r#"xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" "#,
+            r#"UUID="incomplete"/>"#
+        );
+
+        assert!(parse_complement(xml, "").is_err());
     }
 }

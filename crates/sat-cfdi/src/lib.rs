@@ -56,9 +56,7 @@ pub fn parse(xml: &str) -> Result<Invoice, CfdiError> {
     let mut doc: Invoice = quick_xml::de::from_str(&xml_without_complement)?;
 
     if let Some(inner) = complement_inner {
-        if let Ok(c) = complement::parse_complement(&inner, &ns_decls) {
-            doc.complement = Some(c);
-        }
+        doc.complement = Some(complement::parse_complement(&inner, &ns_decls)?);
     }
     Ok(doc)
 }
@@ -191,4 +189,23 @@ pub fn parse_cfdi_datetime(s: &str) -> Result<chrono::NaiveDateTime, chrono::Par
 /// Parse a CFDI date string (`YYYY-MM-DD`) into a `NaiveDate`.
 pub fn parse_cfdi_date(s: &str) -> Result<chrono::NaiveDate, chrono::ParseError> {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_html_error_pages_as_not_cfdi() {
+        let result = parse("\u{feff}  <!DOCTYPE html><html><body>error</body></html>");
+
+        assert!(matches!(result, Err(CfdiError::NotCfdi)));
+    }
+
+    #[test]
+    fn rejects_non_utf8_input() {
+        let result = parse_bytes(&[0xff, 0xfe]);
+
+        assert!(matches!(result, Err(CfdiError::Xml(_))));
+    }
 }

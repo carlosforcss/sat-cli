@@ -1,7 +1,7 @@
 use crate::constants::{CSF_CERTIFICATE_URL, CSF_PDF_URL, CSF_SSO_ENTRY_URL};
 use crate::crawls::steps::login_csf::login_csf;
 use crate::events::CsfEvent;
-use crate::utils::{build_http_client, do_sleep, get_download_folder};
+use crate::utils::{build_http_client, do_sleep};
 use crate::{Crawler, CrawlerResponse};
 use chromiumoxide::Page;
 use futures::StreamExt;
@@ -173,29 +173,17 @@ pub async fn run_download_csf_crawler(
         .into());
     }
 
-    // Step 9: Deliver the PDF — via handler if wired, otherwise save to disk as fallback
-    if let Some(handler) = &crawler.csf_event_handler {
-        handler
-            .on_csf_event(CsfEvent::PdfDownloaded {
-                content: pdf_bytes.to_vec(),
-            })
-            .await;
-        Ok(CrawlerResponse {
-            success: true,
-            message: "CSF PDF delivered to handler".to_string(),
+    let handler = crawler
+        .csf_event_handler
+        .as_ref()
+        .ok_or("CSF event handler is required")?;
+    handler
+        .on_csf_event(CsfEvent::PdfDownloaded {
+            content: pdf_bytes.to_vec(),
         })
-    } else {
-        let rfc = crawler.config.credentials.username.clone();
-        let save_path = get_download_folder(Some(rfc));
-        std::fs::create_dir_all(&save_path)?;
-        let dest = std::path::Path::new(&save_path).join("csf.pdf");
-        std::fs::write(&dest, &pdf_bytes)?;
-        crawler
-            .logger
-            .info(&format!("CSF: saved to {}", dest.display()));
-        Ok(CrawlerResponse {
-            success: true,
-            message: format!("CSF saved to {}", dest.display()),
-        })
-    }
+        .await;
+
+    Ok(CrawlerResponse {
+        message: "CSF PDF delivered to handler".to_string(),
+    })
 }

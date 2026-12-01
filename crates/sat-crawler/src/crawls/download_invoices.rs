@@ -453,7 +453,7 @@ async fn download_issued_invoices(
             match retry(
                 || {
                     filter_by_date(
-                        &page,
+                        page,
                         set_mx_date_format(month_start),
                         set_mx_date_format(month_end),
                     )
@@ -472,7 +472,7 @@ async fn download_issued_invoices(
                     continue;
                 }
             }
-            match retry(|| download_current_page_invoices(&crawler, &page), 3, 500).await {
+            match retry(|| download_current_page_invoices(crawler, page), 3, 500).await {
                 Ok(_) => {}
                 Err(e) => {
                     crawler.logger.error(&format!(
@@ -576,11 +576,7 @@ async fn setup_browser_and_login(
     crawler: &Crawler,
 ) -> Result<(chromiumoxide::Browser, Page, reqwest::Client), Box<dyn Error>> {
     let (browser, mut handler) = crawler.build_browser().await?;
-    tokio::spawn(async move {
-        loop {
-            let _ = handler.next().await.unwrap();
-        }
-    });
+    tokio::spawn(async move { while handler.next().await.is_some() {} });
     let page = login(&browser, crawler).await?;
     let cookies = page.get_cookies().await?;
     let http_client = build_http_client(cookies)?;
@@ -595,7 +591,6 @@ pub async fn run_download_invoices_crawler(
     download_received_invoices(crawler, &page, &http_client).await?;
     download_issued_invoices(crawler, &page, &http_client).await?;
     Ok(CrawlerResponse {
-        success: true,
         message: "Invoices downloaded successfully".to_string(),
     })
 }
@@ -609,7 +604,6 @@ pub async fn run_download_issued_invoices_crawler(
     let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
     download_issued_invoices(crawler, &page, &http_client).await?;
     Ok(CrawlerResponse {
-        success: true,
         message: "Issued invoices downloaded successfully".to_string(),
     })
 }
@@ -623,7 +617,6 @@ pub async fn run_download_received_invoices_crawler(
     let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
     download_received_invoices(crawler, &page, &http_client).await?;
     Ok(CrawlerResponse {
-        success: true,
         message: "Received invoices downloaded successfully".to_string(),
     })
 }

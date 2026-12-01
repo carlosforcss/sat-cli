@@ -1,3 +1,4 @@
 /target
 *.pdf
 *.xml
+.DS_Store

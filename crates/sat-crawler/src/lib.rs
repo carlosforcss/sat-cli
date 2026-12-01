@@ -1,15 +1,17 @@
 mod config;
-pub mod constants;
+mod constants;
 mod crawler;
 mod crawls;
 pub mod events;
 mod logger;
 mod utils;
 
-pub use crate::config::{CrawlerConfig, CrawlerFilters, CrawlerOptions, Credentials, LoginType};
-pub use crate::crawler::{Crawler, CrawlerResponse, CrawlerType};
+pub use crate::config::{
+    ConfigError, CrawlerConfig, CrawlerConfigBuilder, CrawlerFilters, CrawlerOptions, Credentials,
+    LoginType,
+};
+pub use crate::crawler::{Crawler, CrawlerError, CrawlerResponse, CrawlerType};
 pub use crate::events::{
     CsfEvent, CsfEventHandler, Invoice, InvoiceEvent, InvoiceEventHandler, SharedCsfEventHandler,
     SharedInvoiceEventHandler,
 };
-pub use crate::utils::{get_download_folder, parse_date};

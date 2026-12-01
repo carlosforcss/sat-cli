@@ -1,21 +1,26 @@
 [package]
-name = "satcrawler"
-version = "0.0.1"
-edition = "2021"
+name = "sat-crawler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Reusable async client for SAT credential validation and document downloads"
+readme = "README.md"
+include = ["src/**", "README.md"]
+keywords = ["sat", "cfdi", "mexico", "tax"]
+categories = ["api-bindings"]
 
 [dependencies]
-chromiumoxide = { version = "0.7", features = ["tokio", "tokio-runtime"] }
-tokio = { version = "1", features = ["full"] }
-futures = "0.3"
-twocaptcha = "0.0.3"
-tempfile = "3.27.0"
+async-trait.workspace = true
 base64 = "0.22.1"
-tracing = "0.1.44"
-tracing-subscriber = "0.3.23"
-serde = '1.0.228'
-serde_json = "1.0.149"
-async-trait = '0.1.89'
-chrono = '0.4.44'
-dirs = "6.0.0"
+chrono.workspace = true
+chromiumoxide = { version = "0.7", features = ["tokio", "tokio-runtime"] }
+futures = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "native-tls"] }
-
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3.27.0"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tracing.workspace = true
+twocaptcha = "0.0.3"

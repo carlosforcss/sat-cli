@@ -17,69 +17,72 @@ pub async fn try_to_login(
     let rfc_input = page.find_element("#rfc").await?;
     rfc_input.focus().await?;
     rfc_input
-        .type_str(crawler.config.credentials.username.clone())
+        .type_str(crawler.config.credentials.username.as_str())
         .await?;
 
     // Set password
-    crawler.logger.info("Getting elememnt input#password");
+    crawler.logger.info("Getting element input#password");
     let password_input = page.find_element("input#password").await?;
     password_input.focus().await?;
     password_input
-        .type_str(crawler.config.credentials.password.clone())
+        .type_str(crawler.config.credentials.password.as_str())
         .await?;
 
-    // Getting catpcha image to solve
+    // Get the CAPTCHA image and submit it to the configured solver.
     crawler.logger.info("Getting element #divCaptcha img");
     let img_captcha = page.find_element("#divCaptcha img").await?;
-    let img_src_content = img_captcha.attribute("src").await?.unwrap();
-
-    // Getting code fromm twocaptcha
+    let img_src_content = img_captcha
+        .attribute("src")
+        .await?
+        .ok_or_else(|| std::io::Error::other("CAPTCHA image has no src attribute"))?;
     let img_base64 = img_src_content.replace("data:image/jpeg;base64,", "");
-    let img_tmp_file = create_tmp_file(&img_base64).await?;
-    let img_tmp_path = img_tmp_file.path().to_str().unwrap();
+    let img_tmp_file = create_tmp_file(&img_base64)?;
+    let img_tmp_path = img_tmp_file
+        .path()
+        .to_str()
+        .ok_or_else(|| std::io::Error::other("temporary CAPTCHA path is not UTF-8"))?;
     let captcha_code = solve_captcha(img_tmp_path).await?;
 
-    crawler.logger.info("Fullfilling captcha input in page");
-    // Fullfilling captcha input
+    crawler.logger.info("Filling CAPTCHA input");
     let captcha_input = page.find_element("input#userCaptcha").await?;
     captcha_input.focus().await?;
     captcha_input.type_str(&captcha_code).await?;
 
-    // Pressing submit button
-    crawler.logger.info("Submitting survey");
+    crawler.logger.info("Submitting login form");
     let submit_button = page.find_element("input#submit").await?;
     submit_button.focus().await?;
     submit_button.click().await?;
     do_sleep(1).await;
     page.wait_for_navigation().await?;
-    let page_url = page.url().await?.unwrap();
+    let page_url = page
+        .url()
+        .await?
+        .ok_or_else(|| std::io::Error::other("browser page has no URL after login"))?;
     if page_url.contains("portalcfdi.facturaelectronica.sat.gob.mx") {
         crawler.logger.info("Credentials are valid");
         return Ok(page);
     }
-    dbg!(page_url);
     let err_message = match page.find_element("#msgError").await {
         Ok(error_element) => {
             let error_text = error_element.inner_text().await;
-            let mut message = "Unkown error".to_string();
+            let mut message = "Unknown error".to_string();
             if let Ok(Some(error_text)) = error_text {
                 message = error_text;
             }
             crawler
                 .logger
-                .info(&format!("Login failed with error: {}", &message));
+                .info(&format!("Login failed with error: {message}"));
             message
         }
         Err(_) => {
-            crawler.logger.info("Login failedd with unkown message");
-            "Unkown error".to_string()
+            crawler.logger.info("Login failed with unknown message");
+            "Unknown error".to_string()
         }
     };
 
-    return Err(Box::new(std::io::Error::new(
-        std::io::ErrorKind::Other,
-        "Login failed with message: ".to_string() + &err_message,
-    )));
+    Err(Box::new(std::io::Error::other(format!(
+        "Login failed with message: {err_message}"
+    ))))
 }
 
 pub async fn try_to_login_with_fiel(
@@ -110,7 +113,7 @@ pub async fn try_to_login_with_fiel(
     let crt_input = page.find_element("#fileCertificate").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(crt_path)
+            .file(crt_path.to_string_lossy().into_owned())
             .backend_node_id(crt_input.backend_node_id)
             .build()?,
     )
@@ -120,7 +123,7 @@ pub async fn try_to_login_with_fiel(
     let key_input = page.find_element("#filePrivateKey").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(key_path)
+            .file(key_path.to_string_lossy().into_owned())
             .backend_node_id(key_input.backend_node_id)
             .build()?,
     )
@@ -130,7 +133,7 @@ pub async fn try_to_login_with_fiel(
     let password_input = page.find_element("#privateKeyPassword").await?;
     password_input.focus().await?;
     password_input
-        .type_str(crawler.config.credentials.password.clone())
+        .type_str(crawler.config.credentials.password.as_str())
         .await?;
 
     crawler.logger.info("Submitting FIEL login");
@@ -138,7 +141,10 @@ pub async fn try_to_login_with_fiel(
     do_sleep(5).await;
     page.wait_for_navigation().await?;
 
-    let page_url = page.url().await?.unwrap();
+    let page_url = page
+        .url()
+        .await?
+        .ok_or_else(|| std::io::Error::other("browser page has no URL after FIEL login"))?;
     if page_url.contains("portalcfdi.facturaelectronica.sat.gob.mx") {
         crawler.logger.info("FIEL login successful");
         return Ok(page);
@@ -156,10 +162,9 @@ pub async fn try_to_login_with_fiel(
     crawler
         .logger
         .info(&format!("FIEL login failed: {}", &err_message));
-    Err(Box::new(std::io::Error::new(
-        std::io::ErrorKind::Other,
-        format!("FIEL login failed: {}", err_message),
-    )))
+    Err(Box::new(std::io::Error::other(format!(
+        "FIEL login failed: {err_message}"
+    ))))
 }
 
 pub async fn login(
@@ -168,9 +173,7 @@ pub async fn login(
 ) -> Result<Page, Box<dyn std::error::Error>> {
     crawler.logger.info("Trying to login...");
     match crawler.config.credentials.login_type {
-        crate::config::LoginType::Ciec => {
-            retry(|| try_to_login(browser, crawler), 3, 500 as u64).await
-        }
+        crate::config::LoginType::Ciec => retry(|| try_to_login(browser, crawler), 3, 500).await,
         crate::config::LoginType::Fiel => {
             retry(|| try_to_login_with_fiel(browser, crawler), 3, 500).await
         }

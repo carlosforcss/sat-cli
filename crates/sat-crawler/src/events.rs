@@ -38,7 +38,6 @@ pub type SharedInvoiceEventHandler = Arc<dyn InvoiceEventHandler>;
 #[derive(Debug, Clone)]
 pub enum CsfEvent {
     PdfDownloaded { content: Vec<u8> },
-    PdfDownloadFailed { error: String },
 }
 
 #[async_trait]
