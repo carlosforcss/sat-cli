@@ -8,7 +8,7 @@
 - e.firma certificate/private-key validation, deterministic WS-Security/XMLDSIG signing, typed SAT business responses, token reuse, and pre-expiry refresh.
 - `sat-cli mass-download request`, `list`, `status`, and `download` stages with durable per-RFC request records.
 - Atomic package ZIP persistence and hardened XML extraction with saved-package reuse, path validation, duplicate detection, identical-file reuse, and conflict reporting.
-- Reusable `sat-csf` crate that scrapes SAT's public CSF QR validator for typed taxpayer data (persona física/moral identity, address, status, regimes with `c_RegimenFiscal` codes) and reads RFC/idCIF from CSF PDFs, based on `phpcfdi/csf-scraper`.
+- `sat_crawler::csf` module (`CsfClient`, `parse_page`, `identifiers_from_pdf`) that scrapes SAT's public CSF QR validator for typed taxpayer data (persona física/moral identity, address, status, regimes with `c_RegimenFiscal` codes) and reads RFC/idCIF from CSF PDFs, based on `phpcfdi/csf-scraper`. It needs no credentials or browser and always uses Rustls.
 - `sat-cli csf scrape` command (`--rfc`/`--id-cif` or `--pdf`) printing that data as JSON without credentials.
 
 ### Fixed

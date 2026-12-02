@@ -1,8 +1,8 @@
 //! Parser behavior against the SAT QR validator pages. The `scrap_*.html` and `error.html`
-//! fixtures come from `phpcfdi/csf-scraper` (MIT, see `fixtures/LICENSE-phpcfdi-csf-scraper`).
+//! fixtures come from `phpcfdi/csf-scraper` (MIT, see `fixtures/csf/LICENSE-phpcfdi-csf-scraper`).
 
 use chrono::NaiveDate;
-use sat_csf::{parse_page, CsfError, Identity, Rfc};
+use sat_crawler::csf::{parse_page, CsfError, Identity, Rfc};
 use serde_json::json;
 
 fn date(value: &str) -> Option<NaiveDate> {
@@ -18,7 +18,7 @@ const CIF: &str = "1904014102123";
 #[test]
 fn parses_persona_moral() {
     let rfc = Rfc::parse("DIM8701081LA").unwrap();
-    let taxpayer = parse_page(include_str!("fixtures/scrap_moral.html"), &rfc, CIF).unwrap();
+    let taxpayer = parse_page(include_str!("fixtures/csf/scrap_moral.html"), &rfc, CIF).unwrap();
 
     assert_eq!(
         serde_json::to_value(&taxpayer).unwrap(),
@@ -56,7 +56,7 @@ fn parses_persona_moral() {
 #[test]
 fn parses_persona_fisica() {
     let rfc = Rfc::parse("COSC8001137NA").unwrap();
-    let taxpayer = parse_page(include_str!("fixtures/scrap_fisica.html"), &rfc, CIF).unwrap();
+    let taxpayer = parse_page(include_str!("fixtures/csf/scrap_fisica.html"), &rfc, CIF).unwrap();
 
     assert_eq!(
         taxpayer.identity,
@@ -89,7 +89,8 @@ fn parses_persona_fisica() {
 #[test]
 fn pairs_each_regime_with_its_own_alta_date() {
     let rfc = Rfc::parse("COSC8001137NA").unwrap();
-    let taxpayer = parse_page(include_str!("fixtures/scrap_regimenes.html"), &rfc, CIF).unwrap();
+    let taxpayer =
+        parse_page(include_str!("fixtures/csf/scrap_regimenes.html"), &rfc, CIF).unwrap();
 
     assert_eq!(
         serde_json::to_value(&taxpayer.regimenes).unwrap(),
@@ -114,7 +115,7 @@ fn pairs_each_regime_with_its_own_alta_date() {
 fn localidad_replaces_colonia_when_sat_shows_localidad() {
     let rfc = Rfc::parse("DIM8701081LA").unwrap();
     let taxpayer = parse_page(
-        include_str!("fixtures/scrap_moral_without_colonia.html"),
+        include_str!("fixtures/csf/scrap_moral_without_colonia.html"),
         &rfc,
         CIF,
     )
@@ -149,7 +150,7 @@ fn unknown_labels_are_kept_instead_of_dropped() {
 #[test]
 fn sat_not_found_page_is_a_typed_error() {
     let rfc = Rfc::parse("COSC8001137NA").unwrap();
-    let error = parse_page(include_str!("fixtures/error.html"), &rfc, CIF).unwrap_err();
+    let error = parse_page(include_str!("fixtures/csf/error.html"), &rfc, CIF).unwrap_err();
     let CsfError::NotFound(message) = error else {
         panic!("expected NotFound, got {error:?}");
     };

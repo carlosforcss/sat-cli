@@ -1,4 +1,4 @@
-use crate::error::CsfError;
+use super::error::CsfError;
 
 /// Kind of taxpayer, derived from the RFC length like SAT does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

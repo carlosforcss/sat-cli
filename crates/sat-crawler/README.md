@@ -4,7 +4,8 @@ Reusable asynchronous Rust client for selected Mexican SAT portal workflows:
 
 - validate CIEC or FIEL credentials;
 - download issued and received CFDI XML/PDF files;
-- download the Constancia de Situación Fiscal (CSF) PDF.
+- download the Constancia de Situación Fiscal (CSF) PDF;
+- read the taxpayer data behind a CSF (RFC + idCIF, or a CSF PDF) from SAT's public QR validator, without logging in.
 
 The crate does not choose storage paths, write downloaded documents, or install a global logger. Applications receive content through event handlers and can subscribe to the crate's `tracing` events.
 
@@ -73,6 +74,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Invoice download operations require an `InvoiceEventHandler`; CSF downloads require a `CsfEventHandler`. Missing handlers fail before a browser is launched, preventing downloaded bytes from being silently discarded.
+
+## Read CSF taxpayer data
+
+Every CSF prints a QR code that opens SAT's public validator page. `sat_crawler::csf::CsfClient` requests that page for an RFC and idCIF and parses it into a typed `Taxpayer`: identity (persona física or moral), registered address, taxpayer status, and fiscal regimes with their `c_RegimenFiscal` codes. No e.firma, CIEC, browser, or CAPTCHA is involved, and nothing is written to disk. The approach and field set follow [`phpcfdi/csf-scraper`](https://github.com/phpcfdi/csf-scraper) (MIT).
+
+```rust,no_run
+use sat_crawler::csf::CsfClient;
+
+# async fn example() -> Result<(), Box<dyn std::error::Error>> {
+let client = CsfClient::new()?;
+
+// By RFC and the idCIF printed on the CSF:
+let taxpayer = client.fetch("DIM8701081LA", "1904014102123").await?;
+
+// Or straight from a CSF PDF (RFC and idCIF are read from its text):
+let taxpayer = client.fetch_from_pdf(&std::fs::read("csf.pdf")?).await?;
+
+println!("{}", serde_json::to_string_pretty(&taxpayer)?);
+# Ok(())
+# }
+```
+
+`parse_page(html, &rfc, id_cif)` and `identifiers_from_pdf(bytes)` are public for callers that fetch pages or read PDFs themselves.
+
+- The RFC is validated (12 characters = moral, 13 = física) and upper-cased; the idCIF must be ASCII alphanumeric because it is placed in the SAT URL. Invalid input fails before any request.
+- Rows are matched by their SAT label, not by position. Unknown labels are kept in `extra_data`; a page with no recognized label is `UnrecognizedPage`.
+- Text fields are SAT's values with whitespace normalized; blank or missing values are `""`. Dates are ISO `NaiveDate`, `None` when SAT omits them. `regimen_id` is `None` for regime texts outside the bundled catalog.
+- SAT's "no information" answer is `CsfError::NotFound(message)` with SAT's own message. HTTP failures are `HttpStatus`; transport failures are `Request`, whose text never includes the RFC or idCIF.
+- Requests are not retried; callers own retry and rate policy.
+- PDF text is extracted in-process (`pdf-extract`); no `pdftotext` install is needed. Only the `RFC:` and `idCIF:` lines are read.
+- This client always uses Rustls with normal certificate validation (the rest of the crate uses the system TLS stack).
+
+Use `CsfClient::with_endpoint` for compatible private endpoints and local tests. Test fixtures `scrap_*.html`, `error.html`, and `csf-content.txt` come from `phpcfdi/csf-scraper` under its MIT license (`tests/fixtures/csf/LICENSE-phpcfdi-csf-scraper`).
 
 ## FIEL credentials
 

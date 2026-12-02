@@ -4,10 +4,9 @@ Rust tools for Mexican SAT workflows. The workspace is package-first: reusable b
 
 | Crate | Type | Responsibility |
 |---|---|---|
-| [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF retrieval, events, and typed runtime errors |
+| [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF retrieval, credential-free CSF taxpayer data, events, and typed runtime errors |
 | [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI XML parsing and complement models |
 | [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 SOAP signing, HTTP operations, and typed responses |
-| [`sat-csf`](crates/sat-csf) | Library | Credential-free scraper for the fiscal data behind a Constancia de Situación Fiscal, from RFC + idCIF or a CSF PDF |
 | [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
 
 > [!WARNING]
@@ -159,5 +158,4 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo package --package sat-crawler --allow-dirty
 cargo package --package sat-cfdi --allow-dirty
 cargo package --package sat-mass-download --allow-dirty
-cargo package --package sat-csf --allow-dirty
 ```

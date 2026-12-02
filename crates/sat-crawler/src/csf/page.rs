@@ -1,7 +1,7 @@
-use crate::error::CsfError;
-use crate::identifiers::{PersonKind, Rfc};
-use crate::models::{Identity, Regimen, Taxpayer};
-use crate::regimen_catalog::regimen_id;
+use super::error::CsfError;
+use super::identifiers::{PersonKind, Rfc};
+use super::models::{Identity, Regimen, Taxpayer};
+use super::regimen_catalog::regimen_id;
 use chrono::NaiveDate;
 use scraper::{ElementRef, Html, Selector};
 use std::collections::BTreeMap;

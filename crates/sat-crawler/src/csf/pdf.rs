@@ -1,5 +1,5 @@
-use crate::error::CsfError;
-use crate::identifiers::{validate_id_cif, Rfc};
+use super::error::CsfError;
+use super::identifiers::{validate_id_cif, Rfc};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// RFC and idCIF printed on a Constancia de Situación Fiscal PDF.

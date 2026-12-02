@@ -16,7 +16,9 @@ base64 = "0.22.1"
 chrono.workspace = true
 chromiumoxide = { version = "0.7", features = ["tokio", "tokio-runtime"] }
 futures = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "native-tls"] }
+pdf-extract = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "native-tls", "rustls-tls"] }
+scraper = "0.29"
 serde.workspace = true
 serde_json.workspace = true
 tempfile = "3.27.0"
@@ -25,3 +27,6 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 tracing.workspace = true
 twocaptcha = "0.0.3"
 zeroize = "1"
+
+[dev-dependencies]
+wiremock = "0.6.5"

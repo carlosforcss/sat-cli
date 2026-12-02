@@ -1,5 +1,5 @@
 use crate::args::{CsfCommands, CsfScrapeArgs};
-use sat_csf::{CsfClient, CsfError, Taxpayer};
+use sat_crawler::csf::{CsfClient, CsfError, Taxpayer};
 use std::error::Error;
 use std::fs;
 use thiserror::Error;

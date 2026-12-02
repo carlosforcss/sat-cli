@@ -1,8 +1,8 @@
-use crate::error::CsfError;
-use crate::identifiers::{validate_id_cif, Rfc};
-use crate::models::Taxpayer;
-use crate::page::parse_page;
-use crate::pdf::identifiers_from_pdf;
+use super::error::CsfError;
+use super::identifiers::{validate_id_cif, Rfc};
+use super::models::Taxpayer;
+use super::page::parse_page;
+use super::pdf::identifiers_from_pdf;
 use reqwest::Url;
 use std::time::Duration;
 
@@ -28,8 +28,10 @@ impl CsfClient {
     pub fn with_endpoint(endpoint: &str) -> Result<Self, CsfError> {
         let endpoint =
             Url::parse(endpoint).map_err(|_| CsfError::InvalidEndpoint(endpoint.to_owned()))?;
+        // The crawler enables `native-tls` too; this client is verified against Rustls.
         let http = reqwest::Client::builder()
-            .user_agent(concat!("sat-csf/", env!("CARGO_PKG_VERSION")))
+            .use_rustls_tls()
+            .user_agent(concat!("sat-crawler/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(30))
             .build()
             .map_err(CsfError::Client)?;

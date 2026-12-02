@@ -2592,7 +2592,6 @@ dependencies = [
  "rpassword",
  "sat-cfdi",
  "sat-crawler",
- "sat-csf",
  "sat-mass-download",
  "serde",
  "serde_json",
@@ -2613,7 +2612,9 @@ dependencies = [
  "chromiumoxide",
  "chrono",
  "futures",
+ "pdf-extract",
  "reqwest",
+ "scraper",
  "serde",
  "serde_json",
  "tempfile",
@@ -2621,22 +2622,8 @@ dependencies = [
  "tokio",
  "tracing",
  "twocaptcha",
- "zeroize",
-]
-
-[[package]]
-name = "sat-csf"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "pdf-extract",
- "reqwest",
- "scraper",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "tokio",
  "wiremock",
+ "zeroize",
 ]
 
 [[package]]

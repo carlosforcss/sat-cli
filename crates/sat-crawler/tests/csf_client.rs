@@ -1,4 +1,4 @@
-use sat_csf::{CsfClient, CsfError, Identity};
+use sat_crawler::csf::{CsfClient, CsfError, Identity};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -17,7 +17,8 @@ async fn requests_the_qr_validator_with_sat_query_shape() {
         .and(query_param("D2", "1"))
         .and(query_param("D3", "1904014102123_DIM8701081LA"))
         .respond_with(
-            ResponseTemplate::new(200).set_body_string(include_str!("fixtures/scrap_moral.html")),
+            ResponseTemplate::new(200)
+                .set_body_string(include_str!("fixtures/csf/scrap_moral.html")),
         )
         .expect(1)
         .mount(&server)
@@ -54,7 +55,7 @@ async fn not_found_page_and_http_failures_are_distinct_errors() {
     let server = MockServer::start().await;
     Mock::given(query_param("D3", "1_COSC8001137NA"))
         .respond_with(
-            ResponseTemplate::new(200).set_body_string(include_str!("fixtures/error.html")),
+            ResponseTemplate::new(200).set_body_string(include_str!("fixtures/csf/error.html")),
         )
         .mount(&server)
         .await;
