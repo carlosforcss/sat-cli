@@ -19,6 +19,11 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: MassDownloadCommands,
     },
+    /// Read the public fiscal data behind a Constancia de Situación Fiscal (no credentials).
+    Csf {
+        #[command(subcommand)]
+        subcommand: CsfCommands,
+    },
     /// Parse a CFDI XML file or all XML files in a directory and output JSON.
     Parse {
         /// Path to a .xml file or a directory containing .xml files.
@@ -98,6 +103,34 @@ pub enum MassDownloadCommands {
     Status(MassDownloadStatusArgs),
     /// Verify and download every pending package for a finished request.
     Download(MassDownloadDownloadArgs),
+}
+
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("source")
+        .required(true)
+        .multiple(false)
+        .args(["pdf", "rfc"])
+))]
+pub struct CsfScrapeArgs {
+    /// Path to a CSF PDF; its RFC and idCIF are read from the PDF text.
+    #[arg(long)]
+    pub pdf: Option<String>,
+    /// RFC of the taxpayer.
+    #[arg(long, requires = "id_cif")]
+    pub rfc: Option<String>,
+    /// idCIF printed on the CSF.
+    #[arg(long = "id-cif", requires = "rfc")]
+    pub id_cif: Option<String>,
+    /// Output compact JSON instead of pretty JSON.
+    #[arg(long)]
+    pub compact: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CsfCommands {
+    /// Fetch the taxpayer data SAT publishes for an RFC and idCIF, or for a CSF PDF, as JSON.
+    Scrape(CsfScrapeArgs),
 }
 
 #[derive(Parser)]

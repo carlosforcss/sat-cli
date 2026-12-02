@@ -15,6 +15,7 @@ async-trait.workspace = true
 chrono.workspace = true
 clap = { version = "=4.5.55", features = ["derive"] }
 dirs = "6.0.0"
+sat-csf = { version = "0.1.0", path = "../sat-csf" }
 rpassword = "7"
 sat-cfdi = { version = "0.1.0", path = "../sat-cfdi" }
 sat-mass-download = { version = "0.1.0", path = "../sat-mass-download" }

@@ -7,6 +7,7 @@ Rust tools for Mexican SAT workflows. The workspace is package-first: reusable b
 | [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF retrieval, events, and typed runtime errors |
 | [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI XML parsing and complement models |
 | [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 SOAP signing, HTTP operations, and typed responses |
+| [`sat-csf`](crates/sat-csf) | Library | Credential-free scraper for the fiscal data behind a Constancia de Situación Fiscal, from RFC + idCIF or a CSF PDF |
 | [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
 
 > [!WARNING]
@@ -130,6 +131,15 @@ sat-cli crawl download-csf
 
 Writes `csf.pdf` to the configured download folder.
 
+### Read CSF data
+
+```bash
+sat-cli csf scrape --rfc DIM8701081LA --id-cif 1904014102123
+sat-cli csf scrape --pdf ~/sat-cli/documents/DIM8701081LA/csf.pdf --compact
+```
+
+Prints JSON with the taxpayer data SAT publishes for the RFC and idCIF: identity, address, status, and regimes with their `c_RegimenFiscal` codes. It uses SAT's public QR validator, so no e.firma, CIEC, browser, or CAPTCHA is needed. With `--pdf`, the RFC and idCIF are read from the PDF text (for example, the file written by `crawl download-csf`). The command fails when SAT has no CSF issued for the data, naming SAT's message.
+
 ### Parse CFDI XML
 
 ```bash
@@ -149,4 +159,5 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo package --package sat-crawler --allow-dirty
 cargo package --package sat-cfdi --allow-dirty
 cargo package --package sat-mass-download --allow-dirty
+cargo package --package sat-csf --allow-dirty
 ```

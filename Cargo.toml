@@ -2,6 +2,7 @@
 members = [
     "crates/sat-cli",
     "crates/sat-crawler",
+    "crates/sat-csf",
     "crates/sat-mass-download",
     "crates/sat-cfdi",
 ]

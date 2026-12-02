@@ -1,6 +1,7 @@
 mod args;
 mod config_store;
 mod crawl_observer;
+mod csf_command;
 mod handlers;
 mod mass_download_command;
 mod mass_download_package;
@@ -42,6 +43,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             parse_command::run(&resolve_path(&path)?, compact)?;
             Ok(())
         }
+        Commands::Csf { subcommand } => csf_command::run(subcommand).await,
         Commands::MassDownload { subcommand } => mass_download_command::run(subcommand).await,
         Commands::Crawl { subcommand } => match subcommand {
             CrawlCommands::ValidateCredentials { args } => {
