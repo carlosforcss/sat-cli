@@ -6,6 +6,7 @@ Rust tools for Mexican SAT workflows. The workspace is package-first: reusable b
 |---|---|---|
 | [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF retrieval, events, and typed runtime errors |
 | [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI XML parsing and complement models |
+| [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 SOAP signing, HTTP operations, and typed responses |
 | [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
 
 > [!WARNING]
@@ -22,12 +23,13 @@ install target/release/sat-cli /usr/local/bin/sat-cli
 
 ## Use the libraries
 
-Add one or both packages to another Rust project:
+Add any reusable package independently:
 
 ```toml
 [dependencies]
 sat-crawler = "0.1"
 sat-cfdi = "0.1"
+sat-mass-download = "0.1"
 ```
 
 ```rust,no_run
@@ -41,7 +43,7 @@ config.validate()?;
 # Ok::<(), sat_crawler::ConfigError>(())
 ```
 
-`sat-crawler` does not persist credentials or downloaded files. Host applications provide content handlers and choose their own storage. An optional `CrawlObserver` supplies typed lifecycle, retry, and progress events for UI or telemetry integrations. See the [crawler package guide](crates/sat-crawler/README.md) for a complete integration. See the [CFDI package guide](crates/sat-cfdi/README.md) for parser examples.
+`sat-crawler` does not persist credentials or downloaded files. Host applications provide content handlers and choose their own storage. An optional `CrawlObserver` supplies typed lifecycle, retry, and progress events for UI or telemetry integrations. `sat-mass-download` likewise performs no polling or filesystem work: applications explicitly authenticate, submit, verify, and download. See the [crawler package guide](crates/sat-crawler/README.md), [mass-download package guide](crates/sat-mass-download/README.md), and [CFDI package guide](crates/sat-cfdi/README.md).
 
 ## CLI configuration
 
@@ -51,7 +53,7 @@ export SATCLI_DOCUMENTS_FOLDER=/absolute/path/to/downloads # optional
 sat-cli config
 ```
 
-Without `SATCLI_DOCUMENTS_FOLDER`, downloads are stored under `~/sat-cli/documents/<RFC>/`. Saved CLI credentials live at `~/sat-cli/config.json`. These paths are CLI policy, not library behavior.
+Without `SATCLI_DOCUMENTS_FOLDER`, downloads are stored under `~/sat-cli/documents/<RFC>/`. Saved CLI credentials live at `~/sat-cli/config.json`. Mass-download request records live at `~/sat-cli/mass-download/<RFC>/requests/`. These paths are CLI policy, not library behavior.
 
 ## Commands
 
@@ -91,6 +93,35 @@ sat-cli crawl download-received-invoices --end-date 31/03/2025
 
 Dates use `dd/mm/YYYY`. A start date after the end date is rejected before launching Chromium.
 
+### Use Descarga Masiva
+
+Descarga Masiva requires e.firma/FIEL credentials; CIEC credentials are rejected before any HTTP request.
+
+```bash
+# Submit issued and received XML requests. --end-date defaults to today.
+sat-cli mass-download request --start-date 01/01/2025
+sat-cli mass-download request \
+  --start-date 01/01/2025 \
+  --end-date 31/01/2025 \
+  --direction issued
+
+# Discover durable local request IDs without credentials or network access.
+sat-cli mass-download list
+
+# Refresh one request, or all nonterminal requests for the active certificate RFC.
+sat-cli mass-download status REQUEST_ID
+sat-cli mass-download status --all
+
+# Verify a finished request, save each ZIP, and extract its XML files.
+sat-cli mass-download download REQUEST_ID
+```
+
+The `--password`, `--crt`, and `--key` options override saved FIEL values for one mass-download invocation. Request and status stages are explicit; the CLI does not poll. Accepted request IDs are persisted immediately, including the issued half of a `--direction both` submission when the received half fails.
+
+Packages are saved at `<documents-folder>/mass-download/<request-id>/<package-id>.zip` before extraction. Existing valid ZIPs are reused, avoiding an extra SAT download while retrying extraction. XML files are extracted into the normal RFC document directory. Unsafe ZIP paths, directories, symlinks, non-XML entries, duplicate basenames, and differing existing XML files are rejected.
+
+SAT limits and lifecycle still apply: up to 200,000 XML records per request, package availability for 72 hours, and at most two downloads per package. Split oversized periods manually; this version does not partition or resubmit them automatically.
+
 ### Download the CSF
 
 ```bash
@@ -117,4 +148,5 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo package --package sat-crawler --allow-dirty
 cargo package --package sat-cfdi --allow-dirty
+cargo package --package sat-mass-download --allow-dirty
 ```

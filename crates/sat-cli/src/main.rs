@@ -2,6 +2,9 @@ mod args;
 mod config_store;
 mod crawl_observer;
 mod handlers;
+mod mass_download_command;
+mod mass_download_package;
+mod mass_download_store;
 mod parse_command;
 
 use args::{Cli, Commands, CrawlArgs, CrawlCommands};
@@ -39,6 +42,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             parse_command::run(&resolve_path(&path)?, compact)?;
             Ok(())
         }
+        Commands::MassDownload { subcommand } => mass_download_command::run(subcommand).await,
         Commands::Crawl { subcommand } => match subcommand {
             CrawlCommands::ValidateCredentials { args } => {
                 run_crawl_command(CrawlerType::ValidateCredentials, args, None).await
@@ -267,4 +271,8 @@ fn init_tracing() {
         .with_env_filter(filter)
         .with_writer(io::stderr)
         .try_init();
+}
+#[cfg(test)]
+mod test_support {
+    pub static HOME_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 }

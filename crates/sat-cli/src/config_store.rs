@@ -39,11 +39,18 @@ pub enum ConfigStoreError {
     },
 }
 
-pub fn config_path() -> Result<PathBuf, ConfigStoreError> {
+pub fn app_root() -> Result<PathBuf, ConfigStoreError> {
     Ok(dirs::home_dir()
         .ok_or(ConfigStoreError::MissingHomeDirectory)?
-        .join("sat-cli")
-        .join("config.json"))
+        .join("sat-cli"))
+}
+
+pub fn mass_download_registry_root() -> Result<PathBuf, ConfigStoreError> {
+    Ok(app_root()?.join("mass-download"))
+}
+
+pub fn config_path() -> Result<PathBuf, ConfigStoreError> {
+    Ok(app_root()?.join("config.json"))
 }
 
 pub fn load() -> Result<CrawlerConfig, ConfigStoreError> {
@@ -104,9 +111,5 @@ pub fn documents_folder(username: &str) -> Result<PathBuf, ConfigStoreError> {
         return Ok(PathBuf::from(path));
     }
 
-    Ok(dirs::home_dir()
-        .ok_or(ConfigStoreError::MissingHomeDirectory)?
-        .join("sat-cli")
-        .join("documents")
-        .join(username))
+    Ok(app_root()?.join("documents").join(username))
 }

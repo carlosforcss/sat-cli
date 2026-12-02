@@ -17,8 +17,18 @@ clap = { version = "=4.5.55", features = ["derive"] }
 dirs = "6.0.0"
 rpassword = "7"
 sat-cfdi = { version = "0.1.0", path = "../sat-cfdi" }
+sat-mass-download = { version = "0.1.0", path = "../sat-mass-download" }
 sat-crawler = { version = "0.1.0", path = "../sat-crawler" }
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[dev-dependencies]
+assert_cmd = "2"
+base64 = "0.22.1"
+openssl = { version = "0.10", features = ["vendored"] }
+wiremock = "0.6.5"
+tempfile = "3"

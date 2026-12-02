@@ -2,6 +2,7 @@
 members = [
     "crates/sat-cli",
     "crates/sat-crawler",
+    "crates/sat-mass-download",
     "crates/sat-cfdi",
 ]
 resolver = "2"
@@ -14,7 +15,7 @@ repository = "https://github.com/carlosforcss/sat-cli"
 
 [workspace.dependencies]
 async-trait = "0.1.89"
-chrono = "0.4.44"
+chrono = { version = "0.4.44", features = ["serde"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 thiserror = "1"

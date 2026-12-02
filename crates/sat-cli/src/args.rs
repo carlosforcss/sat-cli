@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use sat_crawler::{CrawlerFilters, LoginType};
 
 #[derive(Parser)]
@@ -14,6 +14,11 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: CrawlCommands,
     },
+    /// Use SAT Descarga Masiva v1.5 with e.firma credentials.
+    MassDownload {
+        #[command(subcommand)]
+        subcommand: MassDownloadCommands,
+    },
     /// Parse a CFDI XML file or all XML files in a directory and output JSON.
     Parse {
         /// Path to a .xml file or a directory containing .xml files.
@@ -26,6 +31,73 @@ pub enum Commands {
     Config,
     /// Check environment and saved configuration.
     Doctor,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct MassDownloadCredentialArgs {
+    /// Override the saved e.firma private-key passphrase.
+    #[arg(long)]
+    pub password: Option<String>,
+    /// Override the saved e.firma certificate path.
+    #[arg(long)]
+    pub crt: Option<String>,
+    /// Override the saved e.firma private-key path.
+    #[arg(long)]
+    pub key: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, ValueEnum)]
+pub enum MassDownloadDirection {
+    Issued,
+    Received,
+    #[default]
+    Both,
+}
+
+#[derive(Debug, Args)]
+pub struct MassDownloadRequestArgs {
+    #[command(flatten)]
+    pub credentials: MassDownloadCredentialArgs,
+    #[arg(long, value_parser = parse_date, value_name = "dd/mm/YYYY")]
+    pub start_date: chrono::NaiveDate,
+    #[arg(long, value_parser = parse_date, value_name = "dd/mm/YYYY")]
+    pub end_date: Option<chrono::NaiveDate>,
+    #[arg(long, value_enum, default_value_t)]
+    pub direction: MassDownloadDirection,
+}
+
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("target")
+        .required(true)
+        .multiple(false)
+        .args(["request_id", "all"])
+))]
+pub struct MassDownloadStatusArgs {
+    #[command(flatten)]
+    pub credentials: MassDownloadCredentialArgs,
+    pub request_id: Option<String>,
+    #[arg(long)]
+    pub all: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MassDownloadDownloadArgs {
+    #[command(flatten)]
+    pub credentials: MassDownloadCredentialArgs,
+    pub request_id: String,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MassDownloadCommands {
+    /// Submit one request per selected direction.
+    Request(MassDownloadRequestArgs),
+    /// List every locally recorded request without loading credentials.
+    List,
+    /// Refresh one request or every nonterminal request for the active RFC.
+    Status(MassDownloadStatusArgs),
+    /// Verify and download every pending package for a finished request.
+    Download(MassDownloadDownloadArgs),
 }
 
 #[derive(Parser)]
