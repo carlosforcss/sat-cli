@@ -327,22 +327,40 @@ fn parse_verify_response(source: &str) -> Result<VerifyResult, MassDownloadError
         .ok_or_else(|| {
             MassDownloadError::MalformedResponse("verify response result is missing".to_owned())
         })?;
-    let request_state = result
+    let status = service_status(result)?;
+    let malformed_state = |detail: String| {
+        MassDownloadError::MalformedResponse(format!(
+            "{detail}; CodEstatus={}, Mensaje={:?}",
+            status.code, status.message
+        ))
+    };
+    let state_value = result
         .attribute("estadosolicitud")
-        .filter(|value| !value.is_empty())
-        .map(|value| {
-            let state = value.parse::<u8>().map_err(|_| {
-                MassDownloadError::MalformedResponse(format!(
-                    "invalid EstadoSolicitud value {value}"
-                ))
-            })?;
-            RequestState::try_from(state).map_err(|state| {
-                MassDownloadError::MalformedResponse(format!(
-                    "unknown EstadoSolicitud value {state}"
-                ))
-            })
-        })
-        .transpose()?;
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if !status.is_success() && state_value.is_none_or(|value| value == "0") {
+        return Ok(VerifyResult {
+            status,
+            request_state: None,
+            request_code: None,
+            cfdi_count: None,
+            package_ids: Vec::new(),
+        });
+    }
+    let state_value =
+        state_value.ok_or_else(|| malformed_state("missing EstadoSolicitud".to_owned()))?;
+    let state = state_value
+        .parse::<i64>()
+        .map_err(|_| malformed_state(format!("invalid EstadoSolicitud value {state_value:?}")))?;
+    let request_state = match state {
+        1..=6 => RequestState::try_from(state as u8)
+            .map_err(|state| malformed_state(format!("unknown EstadoSolicitud value {state}")))?,
+        state => {
+            return Err(malformed_state(format!(
+                "unknown EstadoSolicitud value {state}"
+            )));
+        }
+    };
     let cfdi_count = result
         .attribute("numerocfdis")
         .filter(|value| !value.is_empty())
@@ -359,8 +377,8 @@ fn parse_verify_response(source: &str) -> Result<VerifyResult, MassDownloadError
         .collect();
 
     Ok(VerifyResult {
-        status: service_status(result)?,
-        request_state,
+        status,
+        request_state: Some(request_state),
         request_code: nonempty_attribute(result, "codigoestadosolicitud"),
         cfdi_count,
         package_ids,
@@ -498,6 +516,47 @@ mod tests {
         let mut verifier = Verifier::new(MessageDigest::sha1(), &public_key).unwrap();
         verifier.update(canonical.as_bytes()).unwrap();
         assert!(verifier.verify(&signature).unwrap());
+    }
+    #[test]
+    fn preserves_non_success_verify_status_when_state_is_zero() {
+        let result = parse_verify_response(
+            r#"<Envelope><Body><VerificaSolicitudDescargaResult CodEstatus="404" EstadoSolicitud="0" Mensaje="Error no controlado"/></Body></Envelope>"#,
+        )
+        .unwrap();
+
+        assert_eq!(result.status.code, "404");
+        assert_eq!(result.status.message, "Error no controlado");
+        assert_eq!(result.request_state, None);
+        assert_eq!(result.request_code, None);
+        assert_eq!(result.cfdi_count, None);
+        assert!(result.package_ids.is_empty());
+    }
+
+    #[test]
+    fn preserves_non_success_verify_status_when_state_is_missing_or_empty() {
+        for state_attribute in ["", r#" EstadoSolicitud="""#] {
+            let response = format!(
+                r#"<Envelope><Body><VerificaSolicitudDescargaResult CodEstatus="5004"{state_attribute} Mensaje="No se encontró la información"/></Body></Envelope>"#
+            );
+            let result = parse_verify_response(&response).unwrap();
+
+            assert_eq!(result.status.code, "5004");
+            assert_eq!(result.request_state, None);
+        }
+    }
+
+    #[test]
+    fn rejects_zero_state_on_success_without_hiding_service_status() {
+        let error = parse_verify_response(
+            r#"<Envelope><Body><VerificaSolicitudDescargaResult CodEstatus="5000" EstadoSolicitud="0" Mensaje="Solicitud recibida con éxito"/></Body></Envelope>"#,
+        )
+        .unwrap_err();
+        let message = error.to_string();
+
+        assert!(matches!(error, MassDownloadError::MalformedResponse(_)));
+        assert!(message.contains("unknown EstadoSolicitud value 0"));
+        assert!(message.contains("CodEstatus=5000"));
+        assert!(message.contains("Solicitud recibida con éxito"));
     }
 
     #[test]

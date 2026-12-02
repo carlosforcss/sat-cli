@@ -72,16 +72,33 @@ impl RequestRecord {
         }
     }
 
+    /// Records a verification. A non-success SAT status carries no request state, so it
+    /// updates only the stored status and keeps the last known state and packages.
     pub fn apply_verification(&mut self, result: &VerifyResult, verified_at: DateTime<Utc>) {
+        let status = StoredStatus {
+            code: result.status.code.clone(),
+            message: result.status.message.clone(),
+            at: verified_at,
+        };
+        if !result.status.is_success() {
+            if let Some(previous) = &mut self.last_verification {
+                previous.status = status;
+                return;
+            }
+            self.last_verification = Some(VerificationSnapshot {
+                status,
+                state: None,
+                request_code: None,
+                cfdi_count: None,
+                package_ids: Vec::new(),
+            });
+            return;
+        }
         for package_id in &result.package_ids {
             self.packages.entry(package_id.clone()).or_default();
         }
         self.last_verification = Some(VerificationSnapshot {
-            status: StoredStatus {
-                code: result.status.code.clone(),
-                message: result.status.message.clone(),
-                at: verified_at,
-            },
+            status,
             state: result.request_state,
             request_code: result.request_code.clone(),
             cfdi_count: result.cfdi_count,
@@ -398,6 +415,44 @@ mod tests {
 
         assert!(record.is_terminal());
         assert_eq!(record.packages.len(), 2);
+    }
+
+    #[test]
+    fn error_status_keeps_last_known_state_and_packages() {
+        let mut record = record("request-a", "AAA010101AAA", Utc::now());
+        let finished = VerifyResult {
+            status: sat_mass_download::ServiceStatus {
+                code: "5000".to_owned(),
+                message: "finished".to_owned(),
+            },
+            request_state: Some(RequestState::Finished),
+            request_code: Some("5000".to_owned()),
+            cfdi_count: Some(2),
+            package_ids: vec!["package-a".to_owned()],
+        };
+        record.apply_verification(&finished, Utc::now());
+        let transient = VerifyResult {
+            status: sat_mass_download::ServiceStatus {
+                code: "404".to_owned(),
+                message: "Error no controlado".to_owned(),
+            },
+            request_state: None,
+            request_code: None,
+            cfdi_count: None,
+            package_ids: Vec::new(),
+        };
+        record.apply_verification(&transient, Utc::now());
+
+        let snapshot = record.last_verification.as_ref().unwrap();
+        assert_eq!(snapshot.status.code, "404");
+        assert_eq!(snapshot.status.message, "Error no controlado");
+        assert_eq!(record.state(), Some(RequestState::Finished));
+        assert_eq!(snapshot.package_ids, ["package-a"]);
+
+        let mut fresh = self::record("request-b", "AAA010101AAA", Utc::now());
+        fresh.apply_verification(&transient, Utc::now());
+        assert_eq!(fresh.state(), None);
+        assert!(!fresh.is_terminal());
     }
 
     #[test]

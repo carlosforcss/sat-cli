@@ -8,3 +8,8 @@
 - e.firma certificate/private-key validation, deterministic WS-Security/XMLDSIG signing, typed SAT business responses, token reuse, and pre-expiry refresh.
 - `sat-cli mass-download request`, `list`, `status`, and `download` stages with durable per-RFC request records.
 - Atomic package ZIP persistence and hardened XML extraction with saved-package reuse, path validation, duplicate detection, identical-file reuse, and conflict reporting.
+
+### Fixed
+
+- `MassDownloadClient::verify` no longer hides the SAT status when `CodEstatus` is not `5000` and `EstadoSolicitud` is `0`, empty, or missing. It returns `Ok` with `request_state: None` and the real `CodEstatus`/`Mensaje`. Unknown states, and `0` with `5000`, remain `MalformedResponse` and now include `CodEstatus` and `Mensaje`.
+- `sat-cli` keeps the last known request state and package IDs when a later verification returns a non-success SAT status.

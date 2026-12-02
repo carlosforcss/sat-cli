@@ -36,5 +36,7 @@ if let Some(request_id) = submitted.request_id {
 - Authentication tokens are reused and refreshed 30 seconds before their JWT expiration.
 - `submit` and `download` are never automatically retried: a submit may already have created a request, and SAT limits package downloads.
 - Well-formed SAT business statuses, including non-`5000` results, are returned to the caller. Transport failures, SOAP faults, signature failures, and malformed responses are errors.
+- `verify` distinguishes two codes: `status` (`CodEstatus`) is the outcome of the verification call, while `request_code` (`CodigoEstadoSolicitud`) is the outcome of the registered request. When `status.code` is not `5000`, SAT may answer with `EstadoSolicitud="0"` or no state at all; the result is then `Ok` with `request_state: None`, no `request_code`, no `cfdi_count`, and no `package_ids`. Always check `status.is_success()` before reading `request_state`. `404` ("Error no controlado") is documented by SAT as retryable; SAT does not document a required delay between `submit` and the first `verify`, so consumers should wait briefly before verifying.
+- An unrecognized `EstadoSolicitud`, or `0` alongside `CodEstatus="5000"`, is `MalformedResponse`; the message always includes `CodEstatus` and `Mensaje`.
 
 Use `MassDownloadClient::with_endpoints` for compatible private endpoints and local integration tests.
