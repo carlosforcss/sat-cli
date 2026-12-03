@@ -10,6 +10,8 @@
 - Atomic package ZIP persistence and hardened XML extraction with saved-package reuse, path validation, duplicate detection, identical-file reuse, and conflict reporting.
 - `sat_crawler::csf` module (`CsfClient`, `parse_page`, `identifiers_from_pdf`) that scrapes SAT's public CSF QR validator for typed taxpayer data (persona física/moral identity, address, status, regimes with `c_RegimenFiscal` codes) and reads RFC/idCIF from CSF PDFs, based on `phpcfdi/csf-scraper`. It needs no credentials or browser and always uses Rustls.
 - `sat-cli csf scrape` command (`--rfc`/`--id-cif` or `--pdf`) printing that data as JSON without credentials.
+- `CrawlerType::DownloadDeclarations` in `sat-crawler`: downloads declaration, acuse de recibo, and paid-declaration PDFs with e.firma. `DeclarationFilters` selects fiscal years, `DeclarationKind`s (SAT's "Declaraciones" tabs: `Provisional`, `DigitalPlatforms`, `Annual`, `Informative`), and documents; each kind maps to its SAT applications (`pstcdypisr` + `ptscdecprov`, `ptscpteweb/PlaTec`, `anualpf`, `pstcdi`), and `Declaration::source` records the application. Provisional and digital-platform declarations carry their `obligations` (code and name from "Consulta por obligación"), which identifies RESICO and other regimes. Each application signs in on its own IdP when needed; expired sessions are signed in again. Research notes and the catalog of SAT declaration applications are in `crates/sat-crawler/docs/declarations.md`.
+- `sat-cli crawl download-declarations` (`--start-year`, `--end-year`, `--kind`, `--document`) saving PDFs under `<documents-folder>/declarations/` and skipping existing files.
 
 ### Fixed
 

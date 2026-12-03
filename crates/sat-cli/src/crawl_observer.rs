@@ -10,6 +10,11 @@ impl CrawlObserver for CliCrawlObserver {
             CrawlEvent::Started { operation } => {
                 eprintln!("[STATUS] Starting {operation:?}");
             }
+            CrawlEvent::PhaseChanged {
+                phase: CrawlPhase::QueryingDeclarations { source },
+            } => {
+                eprintln!("[STATUS] Querying {source:?} declarations");
+            }
             CrawlEvent::PhaseChanged { phase } => {
                 eprintln!("[STATUS] {}", phase_label(phase));
             }
@@ -58,6 +63,8 @@ fn retry_label(action: RetryAction) -> &'static str {
         RetryAction::DownloadIssuedInvoicePage => "issued-invoice page download",
         RetryAction::FilterReceivedInvoices => "received-invoice query",
         RetryAction::DownloadReceivedInvoicePage => "received-invoice page download",
+        RetryAction::AuthenticateDeclarations => "declaration application authentication",
+        RetryAction::QueryDeclarations => "declaration query",
         _ => "crawler operation",
     }
 }
@@ -85,6 +92,14 @@ fn report_progress(progress: CrawlProgress) {
                 "[STATUS] Invoice {} ({}, {})",
                 invoice.uuid, invoice.invoice_type, invoice.invoice_status
             );
+        }
+        CrawlProgress::DeclarationsFound {
+            source,
+            document,
+            fiscal_year,
+            count,
+        } => {
+            eprintln!("[STATUS] {source:?} {fiscal_year}: {count} {document:?} document(s)");
         }
         _ => {}
     }

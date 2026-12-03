@@ -1,3 +1,4 @@
+use crate::events::{DeclarationDocument, DeclarationKind};
 use crate::fiel::FielSource;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -87,6 +88,61 @@ pub struct CrawlerFilters {
     pub end_date: Option<chrono::NaiveDate>,
 }
 
+/// Which declarations `CrawlerType::DownloadDeclarations` queries.
+///
+/// Years are fiscal years (ejercicios). `start_year` defaults to five years before
+/// `end_year` (the legal record-keeping period); `end_year` defaults to the current year.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclarationFilters {
+    pub start_year: Option<i32>,
+    pub end_year: Option<i32>,
+    pub kinds: Vec<DeclarationKind>,
+    pub documents: Vec<DeclarationDocument>,
+}
+
+impl Default for DeclarationFilters {
+    fn default() -> Self {
+        Self {
+            start_year: None,
+            end_year: None,
+            kinds: DeclarationKind::ALL.to_vec(),
+            documents: DeclarationDocument::ALL.to_vec(),
+        }
+    }
+}
+
+impl DeclarationFilters {
+    /// Earliest fiscal year SAT's declaration applications accept.
+    pub const FIRST_YEAR: i32 = 2002;
+    const DEFAULT_LOOKBACK_YEARS: i32 = 5;
+
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if self.kinds.is_empty() {
+            return Err(ConfigError::NoDeclarationKinds);
+        }
+        if self.documents.is_empty() {
+            return Err(ConfigError::NoDeclarationDocuments);
+        }
+        let (start, end) = self.year_range(chrono::Datelike::year(&chrono::Local::now()));
+        if start < Self::FIRST_YEAR {
+            return Err(ConfigError::YearOutOfRange(start));
+        }
+        if start > end {
+            return Err(ConfigError::InvalidYearRange { start, end });
+        }
+        Ok(())
+    }
+
+    /// Inclusive fiscal-year range with defaults applied.
+    pub(crate) fn year_range(&self, current_year: i32) -> (i32, i32) {
+        let end = self.end_year.unwrap_or(current_year);
+        let start = self
+            .start_year
+            .unwrap_or_else(|| (end - Self::DEFAULT_LOOKBACK_YEARS).max(Self::FIRST_YEAR));
+        (start, end)
+    }
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CrawlerConfig {
     pub credentials: Credentials,
@@ -116,6 +172,18 @@ pub enum ConfigError {
         start: chrono::NaiveDate,
         end: chrono::NaiveDate,
     },
+    #[error("start year {start} must not be after end year {end}")]
+    InvalidYearRange { start: i32, end: i32 },
+    #[error(
+        "fiscal year {0} is before 2002, the first year SAT's declaration applications accept"
+    )]
+    YearOutOfRange(i32),
+    #[error("at least one declaration kind is required")]
+    NoDeclarationKinds,
+    #[error("at least one declaration document type is required")]
+    NoDeclarationDocuments,
+    #[error("declaration downloads require FIEL (e.firma) credentials")]
+    DeclarationsRequireFiel,
 }
 
 #[derive(Debug, Default)]
@@ -291,6 +359,61 @@ mod tests {
         assert_eq!(
             filters.validate(),
             Err(ConfigError::InvalidDateRange { start, end })
+        );
+    }
+
+    #[test]
+    fn declaration_years_default_to_a_five_year_window_ending_this_year() {
+        let defaults = DeclarationFilters::default();
+        assert_eq!(defaults.year_range(2026), (2021, 2026));
+
+        let explicit_end = DeclarationFilters {
+            end_year: Some(2024),
+            ..Default::default()
+        };
+        assert_eq!(explicit_end.year_range(2026), (2019, 2024));
+
+        let near_first_year = DeclarationFilters {
+            end_year: Some(2004),
+            ..Default::default()
+        };
+        assert_eq!(near_first_year.year_range(2026), (2002, 2004));
+    }
+
+    #[test]
+    fn declaration_filters_reject_unusable_selections() {
+        let reversed = DeclarationFilters {
+            start_year: Some(2025),
+            end_year: Some(2024),
+            ..Default::default()
+        };
+        assert_eq!(
+            reversed.validate(),
+            Err(ConfigError::InvalidYearRange {
+                start: 2025,
+                end: 2024
+            })
+        );
+
+        let too_old = DeclarationFilters {
+            start_year: Some(2001),
+            ..Default::default()
+        };
+        assert_eq!(too_old.validate(), Err(ConfigError::YearOutOfRange(2001)));
+
+        let no_kinds = DeclarationFilters {
+            kinds: Vec::new(),
+            ..Default::default()
+        };
+        assert_eq!(no_kinds.validate(), Err(ConfigError::NoDeclarationKinds));
+
+        let no_documents = DeclarationFilters {
+            documents: Vec::new(),
+            ..Default::default()
+        };
+        assert_eq!(
+            no_documents.validate(),
+            Err(ConfigError::NoDeclarationDocuments)
         );
     }
 }

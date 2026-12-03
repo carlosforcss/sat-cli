@@ -4,7 +4,7 @@ Rust tools for Mexican SAT workflows. The workspace is package-first: reusable b
 
 | Crate | Type | Responsibility |
 |---|---|---|
-| [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF retrieval, credential-free CSF taxpayer data, events, and typed runtime errors |
+| [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF/declaration retrieval, credential-free CSF taxpayer data, events, and typed runtime errors |
 | [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI XML parsing and complement models |
 | [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 SOAP signing, HTTP operations, and typed responses |
 | [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
@@ -129,6 +129,28 @@ sat-cli crawl download-csf
 ```
 
 Writes `csf.pdf` to the configured download folder.
+
+### Download declarations
+
+```bash
+# Every kind and document for the last five fiscal years.
+sat-cli crawl download-declarations
+sat-cli crawl download-declarations --start-year 2019 --end-year 2025
+sat-cli crawl download-declarations \
+  --kind provisional,digital-platforms \
+  --document acknowledgement,payment
+```
+
+Requires e.firma/FIEL credentials (saved or passed with `--login-type fiel --crt --key --password`); CIEC is rejected before Chromium starts.
+
+| `--kind` | SAT "Declaraciones" tab | Saved under |
+|---|---|---|
+| `provisional` | Provisionales y definitivas, including RESICO, actividad empresarial, arrendamiento, retenciones por salarios | `provisional/` (current platform, 2022+) and `legacy-provisional/` (2024 and earlier) |
+| `digital-platforms` | Plataformas tecnológicas: ISR/IVA payments and withholdings (2020+) | `digital-platforms/` |
+| `annual` | Anual personas físicas, including RESICO, RIF, REFIPRES | `annual/` |
+| `informative` | Informativas such as DIOT (2025+) | `informative/` |
+
+`--document` is `declaration` (full form), `acknowledgement` (acuse de recibo), or `payment` (paid declaration; only declarations with a registered payment have one). Files are written to `<documents-folder>/declarations/<application>/<fiscal-year>/<operation-number>-<document>[-<part>].pdf`; existing files are skipped, so a rerun downloads only what is missing. For provisional and digital-platform declarations the log lists the obligation codes each one covers (for example `0161` actividad empresarial, `0112` retenciones por salarios), which is how a RESICO declaration is told apart. Which kinds contain data depends on the taxpayer's regimes.
 
 ### Read CSF data
 

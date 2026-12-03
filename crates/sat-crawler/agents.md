@@ -6,7 +6,8 @@ Reusable SAT portal automation library. The `sat-cli` crate is one consumer, not
 
 - `CrawlerConfig::new` is pure. Never add implicit config-file reads or writes.
 - The library never chooses download directories or writes downloaded documents.
-- Invoice and CSF bytes leave the crate through content event handlers.
+- Invoice, CSF, and declaration bytes leave the crate through content event handlers.
+- Declaration portal behavior (pages, endpoints, payloads, quirks) is documented in `docs/declarations.md`; update it with any portal change.
 - `csf/` is the credential-free CSF data scraper (public QR validator). It returns typed data, performs no retries, reads no config, and writes no files; keep it independent of `Crawler`, handlers, and the browser.
 - User-facing lifecycle and progress leave through `CrawlObserver`.
 - Detailed diagnostics use `tracing`; the library never installs a subscriber.
@@ -34,6 +35,7 @@ FIEL credentials use `Credentials::fiel(username, password, certificate, private
 | `ValidateCredentials` | None |
 | Invoice download variants | `InvoiceEventHandler` |
 | `DownloadCsf` | `CsfEventHandler` |
+| `DownloadDeclarations` | `DeclarationEventHandler`; FIEL credentials (CIEC fails with `ConfigError::DeclarationsRequireFiel`) |
 
 Missing handlers fail before Chromium starts.
 
@@ -70,8 +72,12 @@ Keep developer diagnostics in structured `tracing` events. Never add a generic u
 | `csf/` | Credential-free CSF taxpayer-data client: HTML parser, RFC/idCIF validation, PDF identifier reader, regime catalog |
 | `utils.rs` | Private HTTP, date, captcha, and retry helpers |
 | `constants.rs` | Private SAT endpoints/selectors |
+| `declarations/` | Declaration application clients and parsers: application registry (`apps`), JSON search family (`json_portal`), annual result fragment (`annual`), legacy WebForms grid (`legacy`), cookie-jar HTTP client |
+| `crawls/steps/login_portal.rs` | e.firma sign-in for any app behind `loginda.siat` or `login.mat`; JavaScript dialog dismissal |
 
 Keep SAT selectors and endpoint-specific behavior private unless consumers need to configure them.
+
+Declarations: the public selector is `DeclarationKind` (SAT menu tab); `DeclarationSource` is provenance (SAT application). `declarations/apps.rs` maps kinds to applications. An application of an existing contract family (JSON search, form fragment) is one `JsonApp`/`Application` entry plus a `DeclarationSource` variant. Record its research in `docs/declarations.md` §1b, smoke-test it, and state there whether downloads were verified with real documents or only listings.
 
 ## Verification
 

@@ -28,3 +28,10 @@ pub const CSF_CERTIFICATE_URL: &str =
     "https://rfcampc.siat.sat.gob.mx/PTSC/IdcSiat/autc/ReimpresionTramite/ConsultaTramite.jsf";
 pub const CSF_PDF_URL: &str =
     "https://rfcampc.siat.sat.gob.mx/PTSC/IdcSiat/IdcGeneraConstancia.jsf";
+
+// Declaration applications (see docs/declarations.md).
+pub const PROVISIONAL_BASE_URL: &str = "https://pstcdypisr.clouda.sat.gob.mx";
+pub const LEGACY_PROVISIONAL_BASE_URL: &str = "https://ptscdecprov.clouda.sat.gob.mx";
+pub const ANNUAL_BASE_URL: &str = "https://anualpf.clouda.sat.gob.mx";
+pub const INFORMATIVE_BASE_URL: &str = "https://pstcdi.clouda.sat.gob.mx";
+pub const DIGITAL_PLATFORMS_BASE_URL: &str = "https://ptscpteweb.clouda.sat.gob.mx/PlaTec";

@@ -5,6 +5,7 @@ Reusable asynchronous Rust client for selected Mexican SAT portal workflows:
 - validate CIEC or FIEL credentials;
 - download issued and received CFDI XML/PDF files;
 - download the Constancia de Situación Fiscal (CSF) PDF;
+- download declaration PDFs (provisional, annual, and informative declarations) with e.firma;
 - read the taxpayer data behind a CSF (RFC + idCIF, or a CSF PDF) from SAT's public QR validator, without logging in.
 
 The crate does not choose storage paths, write downloaded documents, or install a global logger. Applications receive content through event handlers and can subscribe to the crate's `tracing` events.
@@ -74,6 +75,94 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Invoice download operations require an `InvoiceEventHandler`; CSF downloads require a `CsfEventHandler`. Missing handlers fail before a browser is launched, preventing downloaded bytes from being silently discarded.
+
+## Download declarations
+
+`CrawlerType::DownloadDeclarations` downloads declaration PDFs (the declaration form, the acuse de recibo, and the paid declaration) from SAT's declaration applications. It requires FIEL credentials and a `DeclarationEventHandler`.
+
+```rust,no_run
+use async_trait::async_trait;
+use sat_crawler::{
+    Crawler, CrawlerConfig, CrawlerType, Credentials, Declaration, DeclarationDocument,
+    DeclarationEvent, DeclarationEventHandler, DeclarationFilters, DeclarationKind,
+};
+use std::path::Path;
+use std::sync::Arc;
+
+struct Handler;
+
+#[async_trait]
+impl DeclarationEventHandler for Handler {
+    async fn should_download(&self, declaration: &Declaration) -> bool {
+        // Return false for documents already in application storage.
+        declaration.operation_number != 0
+    }
+
+    async fn on_declaration_event(&self, event: DeclarationEvent) {
+        if let DeclarationEvent::PdfDownloaded { declaration, content } = event {
+            let obligations: Vec<&str> = declaration
+                .obligations
+                .iter()
+                .map(|obligation| obligation.name.as_str())
+                .collect();
+            println!(
+                "{:?}/{:?} {:?} {} ({} {}) {obligations:?}: {} bytes",
+                declaration.kind,
+                declaration.source,
+                declaration.document,
+                declaration.operation_number,
+                declaration.period,
+                declaration.fiscal_year,
+                content.len()
+            );
+        }
+    }
+}
+
+# async fn example() -> Result<(), Box<dyn std::error::Error>> {
+let config = CrawlerConfig::new(
+    Credentials::fiel(
+        "RFC123456789",
+        "private-key-password",
+        Path::new("/secure/certificate.cer"),
+        Path::new("/secure/private.key"),
+    ),
+    Default::default(),
+);
+let filters = DeclarationFilters {
+    start_year: Some(2022),
+    end_year: Some(2025),
+    kinds: vec![DeclarationKind::Provisional, DeclarationKind::DigitalPlatforms],
+    documents: vec![DeclarationDocument::Acknowledgement],
+};
+
+Crawler::new(CrawlerType::DownloadDeclarations, config)
+    .with_declaration_filters(filters)
+    .with_declaration_event_handler(Arc::new(Handler))
+    .run()
+    .await?;
+# Ok(())
+# }
+```
+
+`DeclarationFilters::kinds` selects what to download, following the tabs of SAT's "Declaraciones" menu. Each kind maps to one or more SAT applications; `Declaration::source` records which one a document came from.
+
+| `DeclarationKind` | Covers | `DeclarationSource` (SAT application) |
+|---|---|---|
+| `Provisional` | Provisionales y definitivas: ISR/IVA/IEPS payments and withholdings, including **RESICO**, actividad empresarial y profesional, arrendamiento, retenciones por salarios | `Provisional` (`pstcdypisr`, 2022+) and `LegacyProvisional` (`ptscdecprov`, up to 2024 and other IEPS/ISR) |
+| `DigitalPlatforms` | Plataformas tecnológicas: ISR/IVA payments and withholdings | `DigitalPlatforms` (`ptscpteweb/PlaTec`, 2020+) |
+| `Annual` | Annual return of personas físicas, including RESICO, RIF, REFIPRES | `Annual` (`anualpf`) |
+| `Informative` | DIOT (2025+) and every other concept the informative application lists | `Informative` (`pstcdi`) |
+
+- RESICO has no application of its own: SAT files and consults its monthly declarations in `pstcdypisr` and its annual return in `anualpf`. `Declaration::obligations` (code and name, from SAT's "Consulta por obligación") tells which regime a `Provisional` or `DigitalPlatforms` declaration belongs to, e.g. `0161` "ISR personas físicas. Actividad empresarial y profesional"; filter on it in `should_download`. It is empty for the other applications.
+- Not downloaded yet (cataloged in [`docs/declarations.md`](docs/declarations.md) §1b): ISR por recursos del extranjero retornados (`ptscf100`), informativa de plataformas tecnológicas (`ptscpteweb`), informativa IEPS por juegos con apuestas (`ptscpteinf`), DeclaraNOT (`ptscdecnot`), DIOT and other informativas before 2025 (`acuse.sat.gob.mx`, `ddcontazr`), and personas morales annual returns (`anualpm`).
+- Which applications hold data depends on the taxpayer's regimes and years; for example, a persona física with actividad empresarial filed 2022–2024 monthly declarations in both provisional applications. The default queries every kind, every document, and fiscal years `end_year - 5 ..= end_year` (`end_year` defaults to the current year), skipping years an application does not accept; empty years cost one request.
+- `Informative` has no paid-declaration document; that combination is skipped.
+- `(source, document, operation_number, part)` identifies a file. SAT's own download names repeat across months. `part` numbers extra annual documents of one operation (parcialidades).
+- Each application may require its own e.firma sign-in (`loginda.siat.sat.gob.mx` or `login.mat.sat.gob.mx`). Listings and PDFs are then fetched over HTTP with the session cookies; the legacy application's results grid is driven in the browser. An expired session is signed in again and the year is retried; documents already delivered are not repeated.
+- A PDF that fails to download becomes `DeclarationEvent::DownloadFailed` (carrying SAT's visible message when SAT answers with an error page) and the crawl continues. SAT lists some paid declarations whose línea de captura has no registered payment; those fail with "La línea de captura no tiene pagos asociados" on every run. A listing that still fails after three attempts fails the run.
+
+Research notes (pages, endpoints, payloads) are in [`docs/declarations.md`](docs/declarations.md).
 
 ## Read CSF taxpayer data
 

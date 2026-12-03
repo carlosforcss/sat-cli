@@ -3,6 +3,7 @@ mod constants;
 mod crawler;
 mod crawls;
 pub mod csf;
+mod declarations;
 pub mod events;
 mod fiel;
 mod observer;
@@ -10,11 +11,13 @@ mod utils;
 
 pub use crate::config::{
     ConfigError, CrawlerConfig, CrawlerConfigBuilder, CrawlerFilters, CrawlerOptions, Credentials,
-    LoginType,
+    DeclarationFilters, LoginType,
 };
 pub use crate::crawler::{Crawler, CrawlerError, CrawlerResponse, CrawlerType};
 pub use crate::events::{
-    CsfEvent, CsfEventHandler, Invoice, InvoiceEvent, InvoiceEventHandler, SharedCsfEventHandler,
+    CsfEvent, CsfEventHandler, Declaration, DeclarationDocument, DeclarationEvent,
+    DeclarationEventHandler, DeclarationKind, DeclarationSource, Invoice, InvoiceEvent,
+    InvoiceEventHandler, Obligation, SharedCsfEventHandler, SharedDeclarationEventHandler,
     SharedInvoiceEventHandler,
 };
 pub use crate::fiel::FielSource;

@@ -1,4 +1,4 @@
-use crate::{CrawlerType, Invoice};
+use crate::{CrawlerType, DeclarationDocument, DeclarationSource, Invoice};
 use chrono::NaiveDate;
 use std::sync::Arc;
 use std::time::Duration;
@@ -44,6 +44,7 @@ pub enum CrawlPhase {
     QueryingReceivedInvoices,
     DownloadingInvoices,
     RequestingCsf,
+    QueryingDeclarations { source: DeclarationSource },
 }
 
 #[non_exhaustive]
@@ -55,6 +56,8 @@ pub enum RetryAction {
     DownloadIssuedInvoicePage,
     FilterReceivedInvoices,
     DownloadReceivedInvoicePage,
+    AuthenticateDeclarations,
+    QueryDeclarations,
 }
 
 #[non_exhaustive]
@@ -75,6 +78,13 @@ pub enum CrawlProgress {
     },
     InvoiceDiscovered {
         invoice: Box<Invoice>,
+    },
+    /// SAT listed `count` documents of one kind for one fiscal year.
+    DeclarationsFound {
+        source: DeclarationSource,
+        document: DeclarationDocument,
+        fiscal_year: i32,
+        count: usize,
     },
 }
 

@@ -12,8 +12,8 @@ use args::{Cli, Commands, CrawlArgs, CrawlCommands};
 use clap::Parser;
 use crawl_observer::CliCrawlObserver;
 use sat_crawler::{
-    Crawler, CrawlerConfig, CrawlerFilters, CrawlerOptions, CrawlerType, Credentials, FielSource,
-    LoginType,
+    Crawler, CrawlerConfig, CrawlerFilters, CrawlerOptions, CrawlerType, Credentials,
+    DeclarationFilters, FielSource, LoginType,
 };
 use std::env;
 use std::error::Error;
@@ -69,6 +69,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
                 .await
             }
             CrawlCommands::DownloadCsf { args } => run_csf_command(args).await,
+            CrawlCommands::DownloadDeclarations { args, filters } => {
+                run_declarations_command(args, filters.into()).await
+            }
         },
     }
 }
@@ -98,6 +101,24 @@ async fn run_crawl_command(
         crawler = crawler.with_event_handler(handlers::invoice_handler(download_path));
     }
 
+    let response = crawler.run().await?;
+    println!("{}", serde_json::to_string(&response)?);
+    Ok(())
+}
+
+async fn run_declarations_command(
+    args: CrawlArgs,
+    filters: DeclarationFilters,
+) -> Result<(), Box<dyn Error>> {
+    let mut config = config_store::load()?;
+    apply_args_to_config(&mut config, args)?;
+    config.validate()?;
+    filters.validate()?;
+    let download_path = prepare_download_directory(&config)?.join("declarations");
+    let crawler = Crawler::new(CrawlerType::DownloadDeclarations, config)
+        .with_observer(CliCrawlObserver)
+        .with_declaration_filters(filters)
+        .with_declaration_event_handler(handlers::declaration_handler(download_path));
     let response = crawler.run().await?;
     println!("{}", serde_json::to_string(&response)?);
     Ok(())

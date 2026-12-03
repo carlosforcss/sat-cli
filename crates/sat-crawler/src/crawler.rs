@@ -1,6 +1,8 @@
-use crate::config::{ConfigError, CrawlerConfig, CrawlerFilters};
+use crate::config::{ConfigError, CrawlerConfig, CrawlerFilters, DeclarationFilters, LoginType};
 use crate::crawls;
-use crate::events::{SharedCsfEventHandler, SharedInvoiceEventHandler};
+use crate::events::{
+    SharedCsfEventHandler, SharedDeclarationEventHandler, SharedInvoiceEventHandler,
+};
 use crate::observer::{CrawlEvent, CrawlObserver, CrawlPhase, RetryAction, SharedCrawlObserver};
 use crate::utils;
 use chromiumoxide::{Browser, BrowserConfig, Handler};
@@ -22,6 +24,7 @@ pub enum CrawlerType {
     DownloadReceivedInvoices,
     ValidateCredentials,
     DownloadCsf,
+    DownloadDeclarations,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -32,6 +35,8 @@ pub enum CrawlerError {
     MissingInvoiceEventHandler,
     #[error("CSF downloads require a CsfEventHandler")]
     MissingCsfEventHandler,
+    #[error("declaration downloads require a DeclarationEventHandler")]
+    MissingDeclarationEventHandler,
     #[error("crawler execution failed: {0}")]
     Execution(String),
 }
@@ -41,8 +46,10 @@ pub struct Crawler {
     pub(crate) config: CrawlerConfig,
     pub(crate) event_handler: Option<SharedInvoiceEventHandler>,
     pub(crate) csf_event_handler: Option<SharedCsfEventHandler>,
+    pub(crate) declaration_event_handler: Option<SharedDeclarationEventHandler>,
     pub(crate) observer: Option<SharedCrawlObserver>,
     pub(crate) filters: CrawlerFilters,
+    pub(crate) declaration_filters: DeclarationFilters,
 }
 
 impl Crawler {
@@ -52,8 +59,10 @@ impl Crawler {
             config,
             event_handler: None,
             csf_event_handler: None,
+            declaration_event_handler: None,
             observer: None,
             filters: CrawlerFilters::default(),
+            declaration_filters: DeclarationFilters::default(),
         }
     }
 
@@ -69,6 +78,19 @@ impl Crawler {
 
     pub fn with_filters(mut self, filters: CrawlerFilters) -> Self {
         self.filters = filters;
+        self
+    }
+
+    pub fn with_declaration_event_handler(
+        mut self,
+        handler: SharedDeclarationEventHandler,
+    ) -> Self {
+        self.declaration_event_handler = Some(handler);
+        self
+    }
+
+    pub fn with_declaration_filters(mut self, filters: DeclarationFilters) -> Self {
+        self.declaration_filters = filters;
         self
     }
 
@@ -108,6 +130,12 @@ impl Crawler {
         });
         self.config.validate()?;
         self.filters.validate()?;
+        if self.crawler_type == CrawlerType::DownloadDeclarations {
+            self.declaration_filters.validate()?;
+            if self.config.credentials.login_type != LoginType::Fiel {
+                return Err(ConfigError::DeclarationsRequireFiel.into());
+            }
+        }
 
         match self.crawler_type {
             CrawlerType::DownloadInvoices
@@ -119,6 +147,9 @@ impl Crawler {
             }
             CrawlerType::DownloadCsf if self.csf_event_handler.is_none() => {
                 return Err(CrawlerError::MissingCsfEventHandler);
+            }
+            CrawlerType::DownloadDeclarations if self.declaration_event_handler.is_none() => {
+                return Err(CrawlerError::MissingDeclarationEventHandler);
             }
             _ => {}
         }
@@ -135,6 +166,9 @@ impl Crawler {
                 crawls::run_download_received_invoices_crawler(self).await
             }
             CrawlerType::DownloadCsf => crawls::run_download_csf_crawler(self).await,
+            CrawlerType::DownloadDeclarations => {
+                crawls::run_download_declarations_crawler(self).await
+            }
         };
 
         response.map_err(|error| CrawlerError::Execution(error.to_string()))
@@ -243,6 +277,36 @@ mod tests {
                 }
             ]
         ));
+    }
+
+    #[tokio::test]
+    async fn declaration_downloads_require_fiel_and_a_handler_before_launching_chromium() {
+        struct Handler;
+        #[async_trait::async_trait]
+        impl crate::DeclarationEventHandler for Handler {
+            async fn on_declaration_event(&self, _: crate::DeclarationEvent) {}
+        }
+
+        let ciec = CrawlerConfig::new(Credentials::ciec("RFC123", "secret"), Default::default());
+        let result = Crawler::new(CrawlerType::DownloadDeclarations, ciec)
+            .with_declaration_event_handler(Arc::new(Handler))
+            .run()
+            .await;
+        assert_eq!(
+            result,
+            Err(CrawlerError::InvalidConfig(
+                ConfigError::DeclarationsRequireFiel
+            ))
+        );
+
+        let fiel = CrawlerConfig::new(
+            Credentials::fiel("RFC123", "secret", b"cer".to_vec(), b"key".to_vec()),
+            Default::default(),
+        );
+        let result = Crawler::new(CrawlerType::DownloadDeclarations, fiel)
+            .run()
+            .await;
+        assert_eq!(result, Err(CrawlerError::MissingDeclarationEventHandler));
     }
 
     #[tokio::test]
