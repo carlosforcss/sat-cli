@@ -108,8 +108,12 @@ pub fn build_http_client(cookies: Vec<Cookie>) -> Result<reqwest::Client, Box<dy
         ),
     );
     // SAT portal serves an incomplete certificate chain; the browser handles it
-    // via AIA but reqwest/OpenSSL cannot resolve the missing intermediate.
+    // via AIA but reqwest cannot resolve the missing intermediate.
+    // Rustls on every platform: `rfcampc.siat.sat.gob.mx` prefers a DHE suite with a 1024-bit
+    // key, which OpenSSL 3 (the native TLS on Linux) refuses as "dh key too small". Rustls
+    // offers no DHE suites, so the server picks ECDHE.
     Ok(reqwest::Client::builder()
+        .use_rustls_tls()
         .danger_accept_invalid_certs(true)
         .default_headers(headers)
         .build()?)
