@@ -1,4 +1,4 @@
-use super::login_portal::{element_exists, wait_for_element};
+use super::login_portal::{element_exists, wait_for_element, wait_for_script};
 use crate::config::LoginType;
 use crate::constants::CSF_LOGIN_URL;
 use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
@@ -6,10 +6,22 @@ use crate::utils::{create_tmp_file, do_sleep, solve_captcha};
 use crate::Crawler;
 use chromiumoxide::{Browser, Page};
 use std::time::Duration;
-use tokio::time::Instant;
+use tokio::time::{sleep, Instant};
 
 /// How long SAT's login pages get to show the e.firma form.
 const FIEL_FORM_TIMEOUT: Duration = Duration::from_secs(45);
+/// How long SAT gets to answer a submitted e.firma form.
+const FIEL_SIGN_IN_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// What a loaded page shows after the e.firma form was submitted: `error:<SAT's message>`,
+/// `form` (the e.firma form without a message) or `signed-in` (any other page).
+const FIEL_SIGN_IN_STATE: &str = "(() => { \
+    if (document.readyState !== 'complete') return 'loading'; \
+    const error = document.getElementById('divError'); \
+    const message = error ? error.innerText.trim() : ''; \
+    if (message) return 'error:' + message; \
+    return document.getElementById('fileCertificate') ? 'form' : 'signed-in'; \
+})()";
 
 /// Opens SAT's e.firma sign-in form.
 ///
@@ -35,6 +47,36 @@ async fn open_fiel_form(browser: &Browser) -> Result<Page, Box<dyn std::error::E
         wait_for_element(&page, "fileCertificate", Duration::from_secs(5)).await;
     }
     Ok(page)
+}
+
+/// Waits for SAT's answer to the submitted e.firma form.
+///
+/// SAT stays on `login.siat.sat.gob.mx/nidp` after a successful sign-in, so the URL does not
+/// tell the outcome. A refused sign-in shows the form again with SAT's message in `#divError`;
+/// an accepted one shows any other page.
+async fn wait_for_fiel_sign_in(
+    page: &Page,
+    limit: Duration,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let deadline = Instant::now() + limit;
+    while Instant::now() < deadline {
+        // While the page navigates the script cannot run: keep polling.
+        let state: String = page
+            .evaluate(FIEL_SIGN_IN_STATE)
+            .await
+            .ok()
+            .and_then(|value| value.into_value().ok())
+            .unwrap_or_default();
+        if state == "signed-in" {
+            return Ok(());
+        }
+        if let Some(message) = state.strip_prefix("error:") {
+            tracing::info!(error = %message, "CSF FIEL login failed");
+            return Err(format!("CSF FIEL login failed: {message}").into());
+        }
+        sleep(Duration::from_millis(500)).await;
+    }
+    Err("CSF FIEL login failed: SAT did not answer the e.firma sign-in".into())
 }
 
 async fn try_to_login_csf(
@@ -154,6 +196,19 @@ async fn try_to_login_csf_with_fiel(
     )
     .await?;
 
+    // The page reads both files asynchronously and fills the RFC from the certificate;
+    // signing before that finishes is refused.
+    if !wait_for_script(
+        &page,
+        "['rfc', 'txtCertificate', 'txtPrivateKey'].every(id => \
+           (document.getElementById(id) || {}).value)",
+        Duration::from_secs(30),
+    )
+    .await
+    {
+        return Err("SAT e.firma form did not accept the certificate and key files".into());
+    }
+
     tracing::info!("CSF FIEL login: entering private key password");
     let password_input = page.find_element("#privateKeyPassword").await?;
     password_input.focus().await?;
@@ -163,32 +218,14 @@ async fn try_to_login_csf_with_fiel(
 
     tracing::info!("CSF FIEL login: submitting form");
     page.find_element("#submit").await?.click().await?;
-    do_sleep(5).await;
-    page.wait_for_navigation().await?;
+    wait_for_fiel_sign_in(&page, FIEL_SIGN_IN_TIMEOUT).await?;
 
-    let page_url = page.url().await?.unwrap_or_default();
-    tracing::info!("CSF FIEL login form submitted");
-
-    // Success when we've left the nidp login domain
-    if !page_url.contains("login.siat.sat.gob.mx/nidp") {
-        tracing::info!("CSF FIEL login successful");
-        return Ok(page);
-    }
-
-    let err_message = match page.find_element("#divError").await {
-        Ok(el) => el
-            .inner_text()
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown error".to_string()),
-        Err(_) => "Unknown error".to_string(),
-    };
-    tracing::info!(error = %err_message, "CSF FIEL login failed");
-
-    Err(Box::new(std::io::Error::other(format!(
-        "CSF FIEL login failed: {err_message}"
-    ))))
+    let landed = page.url().await.ok().flatten().unwrap_or_default();
+    tracing::info!(
+        page = landed.split('?').next().unwrap_or_default(),
+        "CSF FIEL login successful"
+    );
+    Ok(page)
 }
 
 pub async fn login_csf(

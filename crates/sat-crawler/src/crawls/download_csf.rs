@@ -8,6 +8,11 @@ use chromiumoxide::Page;
 use futures::StreamExt;
 use std::error::Error;
 
+/// A URL without its query string, for logs and errors (SAT query strings can carry tokens).
+fn without_query(url: &str) -> &str {
+    url.split('?').next().unwrap_or_default()
+}
+
 /// Push SAML forms on the current page until none remain or the target domain is reached.
 async fn push_saml_forms(page: &Page, target_domain: &str, label: &str) {
     for i in 0..3 {
@@ -94,7 +99,10 @@ pub async fn run_download_csf_crawler(
 
     // Step 5: Navigate to the certificate form page if not already there
     let current_url = page.url().await?.unwrap_or_default();
-    tracing::info!("CSF SSO redirects settled");
+    tracing::info!(
+        page = without_query(&current_url),
+        "CSF SSO redirects settled"
+    );
     if !current_url.contains("rfcampc.siat.sat.gob.mx") {
         tracing::info!("CSF: navigating directly to certificate form page");
         page.goto(CSF_CERTIFICATE_URL).await?;
@@ -124,7 +132,12 @@ pub async fn run_download_csf_crawler(
     tracing::info!(button_id, "clicking CSF generation button");
 
     if button_id.is_empty() {
-        return Err("CSF: 'Generar Constancia' button not found on formReimpAcuse".into());
+        let url = page.url().await.ok().flatten().unwrap_or_default();
+        return Err(format!(
+            "CSF: 'Generar Constancia' button not found on formReimpAcuse (page: {})",
+            without_query(&url)
+        )
+        .into());
     }
 
     // Step 7: Click the button — triggers a PrimeFaces AJAX request that prepares the PDF

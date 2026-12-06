@@ -83,7 +83,7 @@ pub(crate) async fn element_exists(page: &Page, id: &str) -> bool {
 }
 
 /// Polls until the JavaScript expression evaluates to `true`.
-async fn wait_for_script(page: &Page, expression: &str, limit: Duration) -> bool {
+pub(crate) async fn wait_for_script(page: &Page, expression: &str, limit: Duration) -> bool {
     let deadline = Instant::now() + limit;
     while Instant::now() < deadline {
         let ready = page
