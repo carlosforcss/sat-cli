@@ -1,9 +1,41 @@
+use super::login_portal::{element_exists, wait_for_element};
 use crate::config::LoginType;
-use crate::constants::{CSF_FIEL_LOGIN_URL, CSF_LOGIN_URL};
+use crate::constants::CSF_LOGIN_URL;
 use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
 use crate::utils::{create_tmp_file, do_sleep, solve_captcha};
 use crate::Crawler;
 use chromiumoxide::{Browser, Page};
+use std::time::Duration;
+use tokio::time::Instant;
+
+/// How long SAT's login pages get to show the e.firma form.
+const FIEL_FORM_TIMEOUT: Duration = Duration::from_secs(45);
+
+/// Opens SAT's e.firma sign-in form.
+///
+/// SAT serves that form only to a browser that arrives from its login page: opening the
+/// form's own URL answers an empty page. So this opens the login page (CIEC by default) and
+/// uses its "e.firma" button, clicking again while the form has not appeared (the button's
+/// handler is attached by a script that can run after the page reports it has loaded).
+async fn open_fiel_form(browser: &Browser) -> Result<Page, Box<dyn std::error::Error>> {
+    let page = browser.new_page(CSF_LOGIN_URL).await?;
+    page.wait_for_navigation().await?;
+
+    let deadline = Instant::now() + FIEL_FORM_TIMEOUT;
+    while !element_exists(&page, "fileCertificate").await {
+        if Instant::now() >= deadline {
+            return Err("SAT did not show the e.firma sign-in form".into());
+        }
+        if element_exists(&page, "buttonFiel").await {
+            tracing::info!("CSF FIEL login: switching SAT login to e.firma");
+            let _ = page
+                .evaluate("document.getElementById('buttonFiel').click()")
+                .await;
+        }
+        wait_for_element(&page, "fileCertificate", Duration::from_secs(5)).await;
+    }
+    Ok(page)
+}
 
 async fn try_to_login_csf(
     browser: &Browser,
@@ -100,9 +132,7 @@ async fn try_to_login_csf_with_fiel(
         .ok_or("FIEL login requires a private key")?
         .materialize(".key")?;
 
-    let page = browser.new_page(CSF_FIEL_LOGIN_URL).await?;
-    page.wait_for_navigation().await?;
-    do_sleep(1).await;
+    let page = open_fiel_form(browser).await?;
 
     tracing::info!("CSF FIEL login: uploading certificate (.cer)");
     let crt_input = page.find_element("#fileCertificate").await?;

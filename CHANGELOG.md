@@ -17,3 +17,4 @@
 
 - `MassDownloadClient::verify` no longer hides the SAT status when `CodEstatus` is not `5000` and `EstadoSolicitud` is `0`, empty, or missing. It returns `Ok` with `request_state: None` and the real `CodEstatus`/`Mensaje`. Unknown states, and `0` with `5000`, remain `MalformedResponse` and now include `CodEstatus` and `Mensaje`.
 - `sat-cli` keeps the last known request state and package IDs when a later verification returns a non-success SAT status.
+- `CrawlerType::DownloadCsf` with e.firma failed before signing in (`Could not find node with given id`): SAT answers an empty page when its e.firma form URL is opened directly. The login now opens SAT's login page, uses its "e.firma" button and waits for the form (up to 45 s), failing with `SAT did not show the e.firma sign-in form` when it never appears.

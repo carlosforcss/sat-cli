@@ -100,7 +100,7 @@ async fn wait_for_script(page: &Page, expression: &str, limit: Duration) -> bool
     false
 }
 
-async fn wait_for_element(page: &Page, id: &str, limit: Duration) -> bool {
+pub(crate) async fn wait_for_element(page: &Page, id: &str, limit: Duration) -> bool {
     let deadline = Instant::now() + limit;
     while Instant::now() < deadline {
         if element_exists(page, id).await {
