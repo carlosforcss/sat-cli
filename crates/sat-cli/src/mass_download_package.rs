@@ -1,6 +1,6 @@
 use crate::mass_download_store::{self, RequestRecord};
 use chrono::Utc;
-use sat_mass_download::MassDownloadClient;
+use sat_mass_download::{MassDownloadClient, MassDownloadService};
 use std::collections::HashSet;
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -18,7 +18,8 @@ pub async fn download_packages(
         .map(|verification| verification.package_ids.clone())
         .unwrap_or_default();
     let documents = crate::config_store::documents_folder(&record.rfc)?;
-    fs::create_dir_all(&documents)?;
+    let xml_directory = xml_directory(&documents, record.service);
+    fs::create_dir_all(&xml_directory)?;
     let package_directory = documents
         .join("mass-download")
         .join(safe_component(&record.request_id)?);
@@ -33,8 +34,14 @@ pub async fn download_packages(
         {
             continue;
         }
-        if let Err(error) =
-            process_package(client, record, &documents, &package_directory, &package_id).await
+        if let Err(error) = process_package(
+            client,
+            record,
+            &xml_directory,
+            &package_directory,
+            &package_id,
+        )
+        .await
         {
             failures.push(format!("{package_id}: {error}"));
         }
@@ -51,10 +58,19 @@ pub async fn download_packages(
     }
 }
 
+/// CFDI XML goes to the RFC document folder; retentions to its `retentions/` subfolder so
+/// both kinds never mix.
+fn xml_directory(documents: &Path, service: MassDownloadService) -> PathBuf {
+    match service {
+        MassDownloadService::Cfdi => documents.to_path_buf(),
+        MassDownloadService::Retentions => documents.join("retentions"),
+    }
+}
+
 async fn process_package(
     client: &mut MassDownloadClient,
     record: &mut RequestRecord,
-    documents: &Path,
+    xml_directory: &Path,
     package_directory: &Path,
     package_id: &str,
 ) -> Result<(), Box<dyn Error>> {
@@ -92,7 +108,7 @@ async fn process_package(
         validate_zip(&zip_path)?;
     }
 
-    extract_zip(&zip_path, documents)?;
+    extract_zip(&zip_path, xml_directory)?;
     record
         .packages
         .entry(package_id.to_owned())
@@ -441,6 +457,7 @@ mod tests {
         let mut record = RequestRecord::from_submit(
             "request-1".to_owned(),
             "AAA010101AAA".to_owned(),
+            MassDownloadService::Cfdi,
             DownloadDirection::Issued,
             now,
             now,
@@ -506,6 +523,34 @@ mod tests {
             .unwrap()
             .extracted_at
             .is_some());
+    }
+
+    #[tokio::test]
+    async fn retention_packages_extract_into_retentions_folder() {
+        let _lock = HOME_LOCK.lock().await;
+        let temporary = tempfile::tempdir().unwrap();
+        let _home = HomeOverride::set(temporary.path());
+        let documents = crate::config_store::documents_folder("AAA010101AAA").unwrap();
+        let package_directory = documents.join("mass-download").join("request-1");
+        fs::create_dir_all(&package_directory).unwrap();
+        fs::write(
+            package_directory.join("package-1.zip"),
+            zip(&[("UUID.xml", b"<retenciones/>")]),
+        )
+        .unwrap();
+        let mut record = record();
+        record.service = MassDownloadService::Retentions;
+        let server = MockServer::start().await;
+        let mut client = client(&server);
+
+        download_packages(&mut client, &mut record).await.unwrap();
+
+        assert_eq!(
+            fs::read(documents.join("retentions").join("UUID.xml")).unwrap(),
+            b"<retenciones/>"
+        );
+        assert!(!documents.join("UUID.xml").exists());
+        assert!(server.received_requests().await.unwrap().is_empty());
     }
 
     #[tokio::test]

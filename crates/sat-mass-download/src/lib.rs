@@ -5,7 +5,7 @@ mod models;
 mod query;
 mod xml;
 
-pub use client::{MassDownloadClient, ServiceEndpoints};
+pub use client::{MassDownloadClient, MassDownloadService, ServiceEndpoints};
 pub use credentials::Fiel;
 pub use error::MassDownloadError;
 pub use models::{DownloadResult, RequestState, ServiceStatus, SubmitResult, VerifyResult};

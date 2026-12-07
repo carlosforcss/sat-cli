@@ -1,6 +1,6 @@
 # sat-cfdi
 
-Typed parser for Mexican SAT CFDI XML. Supports CFDI 3.3/4.0 and typed Pagos 2.0, Nómina 1.2, Carta Porte 3.1, and Timbre Fiscal Digital data.
+Typed parser for Mexican SAT CFDI XML. Supports CFDI 3.3/4.0 and typed Pagos 2.0, Nómina 1.2, Carta Porte 3.1, and Timbre Fiscal Digital data, plus CFDI de Retenciones e Información de Pagos 1.0/2.0 (`retention` module).
 
 ## Public entry points
 
@@ -16,6 +16,7 @@ let invoice_from_bytes = parse_bytes(bytes)?;
 - `parse(&str)` strips a UTF-8 BOM and rejects HTML error pages.
 - `parse_bytes(&[u8])` requires UTF-8 and delegates to `parse`.
 - Both return `CfdiError`; never panic or silently substitute defaults for a malformed document.
+- `retention::parse_retention(&[u8])` parses Retenciones 1.0/2.0 with a namespace-aware element tree (not serde); a non-`Retenciones` root returns `CfdiError::NotRetention` so callers can fall back to `parse_bytes`.
 
 ## Data model
 
@@ -40,7 +41,8 @@ Namespace declarations may live on the root CFDI element. `root_ns_decls`, `spli
 | File | Responsibility |
 |---|---|
 | `invoice.rs` | Core CFDI structs and accessors |
-| `catalogs.rs` | SAT code enums with forward-compatible unknown values |
+| `catalogs.rs` | SAT code enums with forward-compatible unknown values (`from_code`, optional `label()`) |
+| `retention.rs` | CFDI de Retenciones 1.0/2.0 model and parser; complements kept generically |
 | `complement.rs` | Complement extraction and dispatch |
 | `payment.rs` | Pagos 2.0 |
 | `payroll.rs` | Nómina 1.2 |

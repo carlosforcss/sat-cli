@@ -2,6 +2,7 @@ use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use sat_crawler::{
     CrawlerFilters, DeclarationDocument, DeclarationFilters, DeclarationKind, LoginType,
 };
+use sat_mass_download::MassDownloadService;
 
 #[derive(Parser)]
 #[command(name = "sat-cli")]
@@ -26,7 +27,8 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: CsfCommands,
     },
-    /// Parse a CFDI XML file or all XML files in a directory and output JSON.
+    /// Parse a CFDI or CFDI de Retenciones XML file, or all XML files in a directory, and
+    /// output JSON. The document kind is detected from the root element.
     Parse {
         /// Path to a .xml file or a directory containing .xml files.
         path: String,
@@ -61,6 +63,25 @@ pub enum MassDownloadDirection {
     Both,
 }
 
+/// SAT Descarga Masiva document family.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
+pub enum MassDownloadServiceArg {
+    /// CFDI (facturas).
+    #[default]
+    Cfdi,
+    /// CFDI de Retenciones e Información de Pagos.
+    Retentions,
+}
+
+impl From<MassDownloadServiceArg> for MassDownloadService {
+    fn from(value: MassDownloadServiceArg) -> Self {
+        match value {
+            MassDownloadServiceArg::Cfdi => Self::Cfdi,
+            MassDownloadServiceArg::Retentions => Self::Retentions,
+        }
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct MassDownloadRequestArgs {
     #[command(flatten)]
@@ -71,6 +92,9 @@ pub struct MassDownloadRequestArgs {
     pub end_date: Option<chrono::NaiveDate>,
     #[arg(long, value_enum, default_value_t)]
     pub direction: MassDownloadDirection,
+    /// Document family to request; saved with the request record.
+    #[arg(long, value_enum, default_value_t)]
+    pub service: MassDownloadServiceArg,
 }
 
 #[derive(Debug, Args)]
@@ -86,6 +110,10 @@ pub struct MassDownloadStatusArgs {
     pub request_id: Option<String>,
     #[arg(long)]
     pub all: bool,
+    /// With a request ID, require the request to belong to this service; with `--all`,
+    /// refresh only this service's requests. The saved service is always used.
+    #[arg(long, value_enum)]
+    pub service: Option<MassDownloadServiceArg>,
 }
 
 #[derive(Debug, Args)]
@@ -93,6 +121,9 @@ pub struct MassDownloadDownloadArgs {
     #[command(flatten)]
     pub credentials: MassDownloadCredentialArgs,
     pub request_id: String,
+    /// Require the request to belong to this service. The saved service is always used.
+    #[arg(long, value_enum)]
+    pub service: Option<MassDownloadServiceArg>,
 }
 
 #[derive(Debug, Subcommand)]

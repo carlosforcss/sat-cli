@@ -1,16 +1,22 @@
 use crate::args::{
     MassDownloadCommands, MassDownloadCredentialArgs, MassDownloadDirection,
-    MassDownloadDownloadArgs, MassDownloadRequestArgs, MassDownloadStatusArgs,
+    MassDownloadDownloadArgs, MassDownloadRequestArgs, MassDownloadServiceArg,
+    MassDownloadStatusArgs,
 };
 use crate::mass_download_store::{self, RequestRecord};
 use chrono::{NaiveDate, Utc};
 use sat_crawler::{FielSource, LoginType};
 use sat_mass_download::{
-    DownloadDirection, Fiel, MassDownloadClient, Query, ServiceEndpoints, SubmitResult,
+    DownloadDirection, Fiel, MassDownloadClient, MassDownloadService, Query, ServiceEndpoints,
+    SubmitResult,
 };
 use serde::Serialize;
+use std::collections::hash_map::{Entry, HashMap};
 use std::error::Error;
 use std::io;
+
+/// Endpoints used for each service; tests point them at a mock server.
+type EndpointsFor<'a> = &'a dyn Fn(MassDownloadService) -> ServiceEndpoints;
 
 #[derive(Debug, Serialize)]
 struct RequestAttempt {
@@ -41,12 +47,12 @@ struct StatusAttempt {
 }
 
 pub async fn run(command: MassDownloadCommands) -> Result<(), Box<dyn Error>> {
-    run_with_endpoints(command, ServiceEndpoints::sat()).await
+    run_with_endpoints(command, &MassDownloadService::endpoints).await
 }
 
 async fn run_with_endpoints(
     command: MassDownloadCommands,
-    endpoints: ServiceEndpoints,
+    endpoints: EndpointsFor<'_>,
 ) -> Result<(), Box<dyn Error>> {
     match command {
         MassDownloadCommands::List => {
@@ -64,8 +70,9 @@ async fn run_with_endpoints(
 
 async fn run_request(
     arguments: MassDownloadRequestArgs,
-    endpoints: ServiceEndpoints,
+    endpoints: EndpointsFor<'_>,
 ) -> Result<(), Box<dyn Error>> {
+    let service = MassDownloadService::from(arguments.service);
     let end_date = arguments
         .end_date
         .unwrap_or_else(|| Utc::now().date_naive());
@@ -78,7 +85,7 @@ async fn run_request(
     };
     let fiel = load_fiel(&arguments.credentials)?;
     let rfc = fiel.rfc().to_owned();
-    let mut client = MassDownloadClient::with_endpoints(fiel, endpoints);
+    let mut client = MassDownloadClient::with_endpoints(fiel, endpoints(service));
     let mut attempts = Vec::with_capacity(directions.len());
 
     for &direction in directions {
@@ -90,6 +97,7 @@ async fn run_request(
                         let record = RequestRecord::from_submit(
                             request_id,
                             rfc.clone(),
+                            service,
                             direction,
                             start,
                             end,
@@ -134,13 +142,14 @@ async fn run_request(
 
 async fn run_status(
     arguments: MassDownloadStatusArgs,
-    endpoints: ServiceEndpoints,
+    endpoints: EndpointsFor<'_>,
 ) -> Result<(), Box<dyn Error>> {
     if let Some(request_id) = arguments.request_id {
         let mut record = mass_download_store::load_by_id(&request_id)?;
+        ensure_service_matches(&record, arguments.service)?;
         let fiel = load_fiel(&arguments.credentials)?;
         ensure_rfc_matches(&record, fiel.rfc())?;
-        let mut client = MassDownloadClient::with_endpoints(fiel, endpoints);
+        let mut client = MassDownloadClient::with_endpoints(fiel, endpoints(record.service));
         let result = client.verify(&request_id).await?;
         record.apply_verification(&result, Utc::now());
         mass_download_store::save(&record)?;
@@ -158,13 +167,31 @@ async fn run_status(
     debug_assert!(arguments.all);
     let fiel = load_fiel(&arguments.credentials)?;
     let rfc = fiel.rfc().to_owned();
+    let mut unused_fiel = Some(fiel);
     let mut records = mass_download_store::records_for_rfc(&rfc)?;
-    records.retain(|record| !record.is_terminal());
-    let mut client = MassDownloadClient::with_endpoints(fiel, endpoints);
+    let only = arguments.service.map(MassDownloadService::from);
+    records.retain(|record| {
+        !record.is_terminal() && only.is_none_or(|service| record.service == service)
+    });
+    // Each service authenticates against its own SAT host, so it needs its own client.
+    let mut clients = HashMap::new();
     let mut attempts = Vec::with_capacity(records.len());
     let mut failed = false;
     for mut record in records {
         let request_id = record.request_id.clone();
+        let client = match clients.entry(record.service) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let fiel = match unused_fiel.take() {
+                    Some(fiel) => fiel,
+                    None => load_fiel(&arguments.credentials)?,
+                };
+                entry.insert(MassDownloadClient::with_endpoints(
+                    fiel,
+                    endpoints(record.service),
+                ))
+            }
+        };
         match client.verify(&request_id).await {
             Ok(result) => {
                 record.apply_verification(&result, Utc::now());
@@ -214,12 +241,13 @@ async fn run_status(
 
 async fn run_download(
     arguments: MassDownloadDownloadArgs,
-    endpoints: ServiceEndpoints,
+    endpoints: EndpointsFor<'_>,
 ) -> Result<(), Box<dyn Error>> {
     let mut record = mass_download_store::load_by_id(&arguments.request_id)?;
+    ensure_service_matches(&record, arguments.service)?;
     let fiel = load_fiel(&arguments.credentials)?;
     ensure_rfc_matches(&record, fiel.rfc())?;
-    let mut client = MassDownloadClient::with_endpoints(fiel, endpoints);
+    let mut client = MassDownloadClient::with_endpoints(fiel, endpoints(record.service));
     let verification = client.verify(&record.request_id).await?;
     record.apply_verification(&verification, Utc::now());
     mass_download_store::save(&record)?;
@@ -297,6 +325,29 @@ fn read_source(source: Option<&FielSource>, missing: &str) -> Result<Vec<u8>, Bo
         Some(FielSource::Bytes(bytes)) => Ok(bytes.clone()),
         None => Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into()),
     }
+}
+
+/// Status and download must talk to the service the request was submitted to.
+fn ensure_service_matches(
+    record: &RequestRecord,
+    expected: Option<MassDownloadServiceArg>,
+) -> Result<(), Box<dyn Error>> {
+    let Some(expected) = expected.map(MassDownloadService::from) else {
+        return Ok(());
+    };
+    if record.service == expected {
+        return Ok(());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!(
+            "request {} was submitted to the {} service, not {}",
+            record.request_id,
+            record.service.as_str(),
+            expected.as_str()
+        ),
+    )
+    .into())
 }
 
 fn ensure_rfc_matches(record: &RequestRecord, certificate_rfc: &str) -> Result<(), Box<dyn Error>> {
@@ -413,13 +464,21 @@ mod tests {
         crate::config_store::save(&config).unwrap();
     }
 
-    fn endpoints(server: &MockServer) -> ServiceEndpoints {
-        ServiceEndpoints::new(
-            format!("{}/authenticate", server.uri()),
-            format!("{}/submit", server.uri()),
-            format!("{}/verify", server.uri()),
-            format!("{}/download", server.uri()),
-        )
+    /// CFDI endpoints at the server root, retention endpoints under `/retentions`.
+    fn endpoints(server: &MockServer) -> impl Fn(MassDownloadService) -> ServiceEndpoints {
+        let uri = server.uri();
+        move |service| {
+            let base = match service {
+                MassDownloadService::Cfdi => uri.clone(),
+                MassDownloadService::Retentions => format!("{uri}/retentions"),
+            };
+            ServiceEndpoints::new(
+                format!("{base}/authenticate"),
+                format!("{base}/submit"),
+                format!("{base}/verify"),
+                format!("{base}/download"),
+            )
+        }
     }
 
     fn token() -> String {
@@ -434,9 +493,13 @@ mod tests {
     }
 
     async fn mock_authentication(server: &MockServer, expected: u64) {
+        mock_authentication_at(server, "/authenticate", expected).await;
+    }
+
+    async fn mock_authentication_at(server: &MockServer, at: &str, expected: u64) {
         let token = token();
         Mock::given(method("POST"))
-            .and(path("/authenticate"))
+            .and(path(at))
             .respond_with(ResponseTemplate::new(200).set_body_string(format!(
                 "<Envelope><Body><AutenticaResult>{token}</AutenticaResult></Body></Envelope>"
             )))
@@ -446,6 +509,10 @@ mod tests {
     }
 
     fn stored_record(request_id: &str) -> RequestRecord {
+        stored_service_record(request_id, MassDownloadService::Cfdi)
+    }
+
+    fn stored_service_record(request_id: &str, service: MassDownloadService) -> RequestRecord {
         let result = SubmitResult {
             status: ServiceStatus {
                 code: "5000".to_owned(),
@@ -457,6 +524,7 @@ mod tests {
         RequestRecord::from_submit(
             request_id.to_owned(),
             "AAA010101AAA".to_owned(),
+            service,
             DownloadDirection::Issued,
             end - Duration::hours(1),
             end,
@@ -507,9 +575,10 @@ mod tests {
             start_date: date,
             end_date: Some(date),
             direction: MassDownloadDirection::Both,
+            service: MassDownloadServiceArg::Cfdi,
         });
 
-        assert!(run_with_endpoints(command, endpoints(&server))
+        assert!(run_with_endpoints(command, &endpoints(&server))
             .await
             .is_err());
         let records = mass_download_store::list_all().unwrap();
@@ -552,9 +621,10 @@ mod tests {
             },
             request_id: None,
             all: true,
+            service: None,
         });
 
-        assert!(run_with_endpoints(command, endpoints(&server))
+        assert!(run_with_endpoints(command, &endpoints(&server))
             .await
             .is_err());
         assert_eq!(
@@ -567,6 +637,140 @@ mod tests {
             .unwrap()
             .last_verification
             .is_none());
+        server.verify().await;
+    }
+
+    fn no_credential_overrides() -> MassDownloadCredentialArgs {
+        MassDownloadCredentialArgs {
+            password: None,
+            crt: None,
+            key: None,
+        }
+    }
+
+    fn verify_response(state: u8) -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_string(format!(
+            "<Envelope><Body><VerificaSolicitudDescargaResult CodEstatus=\"5000\" EstadoSolicitud=\"{state}\" CodigoEstadoSolicitud=\"5000\" NumeroCFDIs=\"0\" Mensaje=\"processing\"/></Body></Envelope>"
+        ))
+    }
+
+    #[tokio::test]
+    async fn retentions_request_uses_retention_endpoints_and_status_follows_saved_service() {
+        let _lock = HOME_LOCK.lock().await;
+        let temporary = tempfile::tempdir().unwrap();
+        let _home = HomeOverride::set(temporary.path());
+        configure_fiel(temporary.path());
+        let server = MockServer::start().await;
+        mock_authentication_at(&server, "/retentions/authenticate", 2).await;
+        Mock::given(method("POST"))
+            .and(path("/retentions/submit"))
+            .and(header(
+                "SOAPAction",
+                "http://DescargaMasivaTerceros.sat.gob.mx/ISolicitaDescargaService/SolicitaDescargaRecibidos",
+            ))
+            .and(body_string_contains("EstadoComprobante=\"Vigente\""))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                "<Envelope><Body><SolicitaDescargaRecibidosResult IdSolicitud=\"retention-request\" CodEstatus=\"5000\" Mensaje=\"accepted\"/></Body></Envelope>",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/retentions/verify"))
+            .and(body_string_contains("retention-request"))
+            .respond_with(verify_response(2))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let date = Utc::now().date_naive() - Duration::days(1);
+        let request = MassDownloadCommands::Request(MassDownloadRequestArgs {
+            credentials: no_credential_overrides(),
+            start_date: date,
+            end_date: Some(date),
+            direction: MassDownloadDirection::Received,
+            service: MassDownloadServiceArg::Retentions,
+        });
+        run_with_endpoints(request, &endpoints(&server))
+            .await
+            .unwrap();
+        let record = mass_download_store::load_by_id("retention-request").unwrap();
+        assert_eq!(record.service, MassDownloadService::Retentions);
+
+        let mismatched = MassDownloadCommands::Status(MassDownloadStatusArgs {
+            credentials: no_credential_overrides(),
+            request_id: Some("retention-request".to_owned()),
+            all: false,
+            service: Some(MassDownloadServiceArg::Cfdi),
+        });
+        let error = run_with_endpoints(mismatched, &endpoints(&server))
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("retentions service"));
+
+        let status = MassDownloadCommands::Status(MassDownloadStatusArgs {
+            credentials: no_credential_overrides(),
+            request_id: Some("retention-request".to_owned()),
+            all: false,
+            service: None,
+        });
+        run_with_endpoints(status, &endpoints(&server))
+            .await
+            .unwrap();
+        assert_eq!(
+            mass_download_store::load_by_id("retention-request")
+                .unwrap()
+                .state(),
+            Some(sat_mass_download::RequestState::InProgress)
+        );
+        server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn status_all_verifies_each_record_with_its_own_service() {
+        let _lock = HOME_LOCK.lock().await;
+        let temporary = tempfile::tempdir().unwrap();
+        let _home = HomeOverride::set(temporary.path());
+        configure_fiel(temporary.path());
+        mass_download_store::save(&stored_record("cfdi-request")).unwrap();
+        mass_download_store::save(&stored_service_record(
+            "retention-request",
+            MassDownloadService::Retentions,
+        ))
+        .unwrap();
+        let server = MockServer::start().await;
+        mock_authentication(&server, 1).await;
+        mock_authentication_at(&server, "/retentions/authenticate", 2).await;
+        Mock::given(method("POST"))
+            .and(path("/verify"))
+            .and(body_string_contains("cfdi-request"))
+            .respond_with(verify_response(2))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/retentions/verify"))
+            .and(body_string_contains("retention-request"))
+            .respond_with(verify_response(2))
+            .expect(2)
+            .mount(&server)
+            .await;
+
+        let all = MassDownloadCommands::Status(MassDownloadStatusArgs {
+            credentials: no_credential_overrides(),
+            request_id: None,
+            all: true,
+            service: None,
+        });
+        run_with_endpoints(all, &endpoints(&server)).await.unwrap();
+        let only_retentions = MassDownloadCommands::Status(MassDownloadStatusArgs {
+            credentials: no_credential_overrides(),
+            request_id: None,
+            all: true,
+            service: Some(MassDownloadServiceArg::Retentions),
+        });
+        run_with_endpoints(only_retentions, &endpoints(&server))
+            .await
+            .unwrap();
         server.verify().await;
     }
 }

@@ -61,3 +61,28 @@ let issued_at = sat_cfdi::parse_cfdi_datetime("2025-01-15T12:00:00")?;
 let date = sat_cfdi::parse_cfdi_date("2025-01-15")?;
 # Ok::<(), chrono::ParseError>(())
 ```
+
+## CFDI de Retenciones e Información de Pagos
+
+`sat_cfdi::retention::parse_retention(&[u8])` reads constancias de retención 1.0 (`http://www.sat.gob.mx/esquemas/retencionpago/1`) and 2.0 (`.../retencionpago/2`) into one `Retention` model: version, stamp UUID and date, `FechaExp` as local wall time (a 1.0 UTC offset is dropped), `CveRetenc`, issuer, national or foreign receiver, period, totals with each withheld tax (1.0 tax codes `01`–`03` normalized to `001`–`003`), and the related retention (2.0).
+
+```rust,no_run
+use sat_cfdi::retention::parse_retention;
+use sat_cfdi::{RetentionKey, RetentionPaymentType};
+
+# fn example(bytes: &[u8]) -> Result<(), sat_cfdi::CfdiError> {
+let retention = parse_retention(bytes)?;
+println!("{:?}", RetentionKey::from_code(&retention.key).label());
+for tax in &retention.totals.withheld_taxes {
+    println!("{} {:?}", tax.amount, RetentionPaymentType::from_code(&tax.payment_type).label());
+}
+for complement in &retention.complements {
+    println!("{} {:?}", complement.name, complement.fields);
+}
+# Ok(())
+# }
+```
+
+Complements (Dividendos, Intereses, Pagosaextranjeros, ServiciosPlataformasTecnologicas, …) are kept generically: local name, namespace, `Version`, and every attribute in document order, nested ones as `"Child.Attr"`. A root other than `Retenciones` is `CfdiError::NotRetention`, an unknown namespace or version is `CfdiError::UnsupportedRetention`, and missing or invalid required data is `CfdiError::InvalidRetention`.
+
+`RetentionKey` (c_CveRetenc) and `RetentionPaymentType` (c_TipoPagoRet, including the 1.0 literals "Pago definitivo"/"Pago provisional") provide `label()`; every catalog enum has `from_code`.

@@ -9,6 +9,7 @@ use chrono::{Duration, SecondsFormat, Utc};
 use openssl::hash::MessageDigest;
 use openssl::sign::Signer;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -54,13 +55,53 @@ impl ServiceEndpoints {
         }
     }
 
-    pub fn sat() -> Self {
+    /// SAT Descarga Masiva endpoints for CFDI (facturas).
+    pub fn cfdi() -> Self {
         Self::new(
             "https://cfdidescargamasivasolicitud.clouda.sat.gob.mx/Autenticacion/Autenticacion.svc",
             "https://cfdidescargamasivasolicitud.clouda.sat.gob.mx/SolicitaDescargaService.svc",
             "https://cfdidescargamasivasolicitud.clouda.sat.gob.mx/VerificaSolicitudDescargaService.svc",
             "https://cfdidescargamasiva.clouda.sat.gob.mx/DescargaMasivaService.svc",
         )
+    }
+
+    /// SAT Descarga Masiva endpoints for CFDI de Retenciones e Información de Pagos.
+    /// Requests, signing, and responses are identical to [`ServiceEndpoints::cfdi`].
+    pub fn retentions() -> Self {
+        Self::new(
+            "https://retendescargamasivasolicitud.clouda.sat.gob.mx/Autenticacion/Autenticacion.svc",
+            "https://retendescargamasivasolicitud.clouda.sat.gob.mx/SolicitaDescargaService.svc",
+            "https://retendescargamasivasolicitud.clouda.sat.gob.mx/VerificaSolicitudDescargaService.svc",
+            "https://retendescargamasiva.clouda.sat.gob.mx/DescargaMasivaService.svc",
+        )
+    }
+}
+
+/// Document family served by SAT Descarga Masiva.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MassDownloadService {
+    /// CFDI (facturas).
+    #[default]
+    Cfdi,
+    /// CFDI de Retenciones e Información de Pagos.
+    Retentions,
+}
+
+impl MassDownloadService {
+    pub fn endpoints(self) -> ServiceEndpoints {
+        match self {
+            Self::Cfdi => ServiceEndpoints::cfdi(),
+            Self::Retentions => ServiceEndpoints::retentions(),
+        }
+    }
+
+    /// The serde name: `"cfdi"` or `"retentions"`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cfdi => "cfdi",
+            Self::Retentions => "retentions",
+        }
     }
 }
 
@@ -78,7 +119,7 @@ pub struct MassDownloadClient {
 
 impl MassDownloadClient {
     pub fn new(fiel: Fiel) -> Self {
-        Self::with_endpoints(fiel, ServiceEndpoints::sat())
+        Self::with_endpoints(fiel, ServiceEndpoints::cfdi())
     }
 
     pub fn with_endpoints(fiel: Fiel, endpoints: ServiceEndpoints) -> Self {
@@ -762,6 +803,152 @@ mod tests {
             download_error,
             MassDownloadError::HttpStatus { status: 503, .. }
         ));
+        server.verify().await;
+    }
+
+    const RETENTION_REQUEST_HOST: &str = "https://retendescargamasivasolicitud.clouda.sat.gob.mx";
+    const RETENTION_DOWNLOAD_HOST: &str = "https://retendescargamasiva.clouda.sat.gob.mx";
+
+    /// Points the real retention endpoints at the mock server, keeping each host
+    /// as a path prefix so the test proves which SAT URL every operation used.
+    fn rehosted(endpoints: ServiceEndpoints, server: &MockServer) -> ServiceEndpoints {
+        let rehost = |url: &str| {
+            url.replace(
+                RETENTION_REQUEST_HOST,
+                &format!("{}/retendescargamasivasolicitud", server.uri()),
+            )
+            .replace(
+                RETENTION_DOWNLOAD_HOST,
+                &format!("{}/retendescargamasiva", server.uri()),
+            )
+        };
+        ServiceEndpoints::new(
+            rehost(&endpoints.authenticate),
+            rehost(&endpoints.submit),
+            rehost(&endpoints.verify),
+            rehost(&endpoints.download),
+        )
+    }
+
+    fn retention_token() -> String {
+        jwt(Utc::now().timestamp() + 3600)
+    }
+
+    #[test]
+    fn service_endpoints_match_sat_hosts() {
+        let cfdi = MassDownloadService::Cfdi.endpoints();
+        let retentions = MassDownloadService::Retentions.endpoints();
+        assert_eq!(cfdi, ServiceEndpoints::cfdi());
+        assert_eq!(retentions, ServiceEndpoints::retentions());
+        assert_eq!(
+            retentions.authenticate,
+            format!("{RETENTION_REQUEST_HOST}/Autenticacion/Autenticacion.svc")
+        );
+        assert_eq!(
+            retentions.submit,
+            format!("{RETENTION_REQUEST_HOST}/SolicitaDescargaService.svc")
+        );
+        assert_eq!(
+            retentions.verify,
+            format!("{RETENTION_REQUEST_HOST}/VerificaSolicitudDescargaService.svc")
+        );
+        assert_eq!(
+            retentions.download,
+            format!("{RETENTION_DOWNLOAD_HOST}/DescargaMasivaService.svc")
+        );
+        assert!(cfdi
+            .submit
+            .starts_with("https://cfdidescargamasivasolicitud."));
+        assert_eq!(MassDownloadService::default(), MassDownloadService::Cfdi);
+    }
+
+    #[test]
+    fn service_serializes_lowercase() {
+        assert_eq!(
+            serde_json::to_string(&MassDownloadService::Retentions).unwrap(),
+            "\"retentions\""
+        );
+        assert_eq!(
+            serde_json::from_str::<MassDownloadService>("\"cfdi\"").unwrap(),
+            MassDownloadService::Cfdi
+        );
+        for service in [MassDownloadService::Cfdi, MassDownloadService::Retentions] {
+            assert_eq!(
+                serde_json::to_string(&service).unwrap(),
+                format!("\"{}\"", service.as_str())
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn retentions_client_posts_every_operation_to_retention_urls() {
+        let server = MockServer::start().await;
+        let token = retention_token();
+        let authorization = format!("WRAP access_token=\"{token}\"");
+        Mock::given(method("POST"))
+            .and(path(
+                "/retendescargamasivasolicitud/Autenticacion/Autenticacion.svc",
+            ))
+            .and(header("SOAPAction", AUTH_ACTION))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string(authentication_response(&token)),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/retendescargamasivasolicitud/SolicitaDescargaService.svc",
+            ))
+            .and(header(
+                "SOAPAction",
+                &format!("{SERVICE_NAMESPACE}/ISolicitaDescargaService/SolicitaDescargaRecibidos"),
+            ))
+            .and(header("authorization", &authorization))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                "<Envelope><Body><SolicitaDescargaRecibidosResult IdSolicitud=\"retention-request\" CodEstatus=\"5000\" Mensaje=\"accepted\"/></Body></Envelope>",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/retendescargamasivasolicitud/VerificaSolicitudDescargaService.svc",
+            ))
+            .and(header("SOAPAction", VERIFY_ACTION))
+            .and(header("authorization", &authorization))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                "<Envelope><Body><VerificaSolicitudDescargaResult CodEstatus=\"5000\" EstadoSolicitud=\"3\" CodigoEstadoSolicitud=\"5000\" NumeroCFDIs=\"1\" Mensaje=\"finished\"><IdsPaquetes>retention-package</IdsPaquetes></VerificaSolicitudDescargaResult></Body></Envelope>",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/retendescargamasiva/DescargaMasivaService.svc"))
+            .and(header("SOAPAction", DOWNLOAD_ACTION))
+            .and(header("authorization", &authorization))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                "<Envelope><Header><respuesta CodEstatus=\"5000\" Mensaje=\"ok\"/></Header><Body><Paquete>UEsDBA==</Paquete></Body></Envelope>",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let (certificate, key) = fixture(false);
+        let fiel = Fiel::from_der(certificate, key, PASSPHRASE).unwrap();
+        let mut client = MassDownloadClient::with_endpoints(
+            fiel,
+            rehosted(MassDownloadService::Retentions.endpoints(), &server),
+        );
+        let end = Utc::now().naive_utc().with_nanosecond(0).unwrap();
+        let query = Query::new(end - Duration::hours(1), end, DownloadDirection::Received).unwrap();
+
+        let submit = client.submit(&query).await.unwrap();
+        assert_eq!(submit.request_id.as_deref(), Some("retention-request"));
+        let verify = client.verify("retention-request").await.unwrap();
+        assert_eq!(verify.package_ids, ["retention-package"]);
+        let download = client.download("retention-package").await.unwrap();
+        assert_eq!(download.package, Some(b"PK\x03\x04".to_vec()));
         server.verify().await;
     }
 }

@@ -5,11 +5,12 @@ mod freight;
 mod invoice;
 mod payment;
 mod payroll;
+pub mod retention;
 
 pub use catalogs::{
     CfdiUse, ContractType, Currency, DocumentType, ExportType, FiscalRegime, InvoicePeriodicity,
-    PaymentForm, PaymentMethod, PaymentRegime, PayrollPeriodicity, RelationType, TaxFactor,
-    TaxObject, TaxType,
+    PaymentForm, PaymentMethod, PaymentRegime, PayrollPeriodicity, RelationType, RetentionKey,
+    RetentionPaymentType, TaxFactor, TaxObject, TaxType,
 };
 pub use complement::Complement;
 pub use error::CfdiError;

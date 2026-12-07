@@ -4,7 +4,32 @@
 /// - Deserialize: string → variant or Unknown
 /// - Serialize: variant → SAT code string
 /// - Display: same as Serialize
+/// - `from_code`: SAT code → variant or Unknown
+/// - optional `Variant => "code": "label"` syntax adds `label()` (SAT description)
 macro_rules! catalog_enum {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident {
+            $( $variant:ident => $code:literal : $label:literal ),* $(,)?
+        }
+    ) => {
+        catalog_enum! {
+            $(#[$meta])*
+            pub enum $name {
+                $( $variant => $code ),*
+            }
+        }
+
+        impl $name {
+            /// SAT catalog description; `None` for unknown codes.
+            pub fn label(&self) -> Option<&'static str> {
+                match self {
+                    $( $name::$variant => Some($label), )*
+                    $name::Unknown(_) => None,
+                }
+            }
+        }
+    };
     (
         $(#[$meta:meta])*
         pub enum $name:ident {
@@ -18,6 +43,16 @@ macro_rules! catalog_enum {
             Unknown(String),
         }
 
+        impl $name {
+            /// Maps a SAT code to its variant; unrecognized codes become `Unknown`.
+            pub fn from_code(code: &str) -> Self {
+                match code {
+                    $( $code => $name::$variant, )*
+                    other => $name::Unknown(other.to_string()),
+                }
+            }
+        }
+
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
                 struct V;
@@ -27,10 +62,7 @@ macro_rules! catalog_enum {
                         write!(f, "a SAT catalog code string")
                     }
                     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<$name, E> {
-                        Ok(match v {
-                            $( $code => $name::$variant, )*
-                            other => $name::Unknown(other.to_string()),
-                        })
+                        Ok($name::from_code(v))
                     }
                 }
                 d.deserialize_str(V)
@@ -294,5 +326,103 @@ catalog_enum! {
         Biweekly    => "03",
         Monthly     => "04",
         Bimonthly   => "05",
+    }
+}
+
+catalog_enum! {
+    /// c_CveRetenc (Retenciones 1.0 c_Retenciones and 2.0) — kind of withholding certificate
+    pub enum RetentionKey {
+        ProfessionalServices          => "01": "Servicios profesionales",
+        CopyrightRoyalties            => "02": "Regalías por derechos de autor",
+        FreightTransport              => "03": "Autotransporte terrestre de carga",
+        CommissionAgents              => "04": "Servicios prestados por comisionistas",
+        Leasing                       => "05": "Arrendamiento",
+        ShareDisposal                 => "06": "Enajenación de acciones",
+        IepsGoodsThroughIntermediaries => "07": "Enajenación de bienes objeto de la LIEPS, a través de mediadores, agentes, representantes, corredores, consignatarios o distribuidores",
+        RealEstateDisposalDeed        => "08": "Enajenación de bienes inmuebles consignada en escritura pública",
+        OtherGoodsDisposal            => "09": "Enajenación de otros bienes, no consignada en escritura pública",
+        IndustrialWasteAcquisition    => "10": "Adquisición de desperdicios industriales",
+        GoodsAcquisitionDeed          => "11": "Adquisición de bienes consignada en escritura pública",
+        OtherGoodsAcquisition         => "12": "Adquisición de otros bienes, no consignada en escritura pública",
+        OtherAforeWithdrawals         => "13": "Otros retiros de AFORE",
+        Dividends                     => "14": "Dividendos o utilidades distribuidas",
+        DistributableRemainder        => "15": "Remanente distribuible",
+        Interest                      => "16": "Intereses",
+        TrustLeasing                  => "17": "Arrendamiento en fideicomiso",
+        ForeignResidentPayments       => "18": "Pagos realizados a favor de residentes en el extranjero",
+        StockExchangeOperations       => "19": "Enajenación de acciones u operaciones en bolsa de valores",
+        Prizes                        => "20": "Obtención de premios",
+        NonBusinessTrusts             => "21": "Fideicomisos que no realizan actividades empresariales",
+        PersonalRetirementPlans       => "22": "Planes personales de retiro",
+        MortgageInterest              => "23": "Intereses reales deducibles por créditos hipotecarios",
+        CapitalDerivatives            => "24": "Operaciones Financieras Derivadas de Capital",
+        Other                         => "25": "Otro tipo de retenciones",
+        DigitalPlatformServices       => "26": "Servicios mediante Plataformas Tecnológicas",
+        FinancialSector               => "27": "Sector Financiero",
+        RifPayments                   => "28": "Pagos y retenciones a Contribuyentes del RIF",
+    }
+}
+
+catalog_enum! {
+    /// c_TipoPagoRet — withholding payment type. Retenciones 2.0 uses the codes;
+    /// Retenciones 1.0 wrote the description itself ("Pago definitivo" / "Pago provisional").
+    pub enum RetentionPaymentType {
+        DefinitiveVat        => "01": "Pago definitivo IVA",
+        DefinitiveIeps       => "02": "Pago definitivo IEPS",
+        DefinitiveIsr        => "03": "Pago definitivo ISR",
+        ProvisionalIsr       => "04": "Pago provisional ISR",
+        Definitive           => "Pago definitivo": "Pago definitivo",
+        Provisional          => "Pago provisional": "Pago provisional",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retention_key_labels_cover_the_sat_catalog() {
+        for code in 1..=28 {
+            let code = format!("{code:02}");
+            let key = RetentionKey::from_code(&code);
+            assert!(key.label().is_some(), "missing label for {code}");
+            assert_eq!(key.to_string(), code);
+        }
+        assert_eq!(RetentionKey::from_code("16"), RetentionKey::Interest);
+        assert_eq!(RetentionKey::Interest.label(), Some("Intereses"));
+        assert_eq!(
+            RetentionKey::from_code("26").label(),
+            Some("Servicios mediante Plataformas Tecnológicas")
+        );
+        assert_eq!(
+            RetentionKey::from_code("99"),
+            RetentionKey::Unknown("99".to_owned())
+        );
+        assert_eq!(RetentionKey::from_code("99").label(), None);
+    }
+
+    #[test]
+    fn retention_payment_type_labels_cover_both_versions() {
+        assert_eq!(
+            RetentionPaymentType::from_code("01").label(),
+            Some("Pago definitivo IVA")
+        );
+        assert_eq!(
+            RetentionPaymentType::from_code("04").label(),
+            Some("Pago provisional ISR")
+        );
+        assert_eq!(
+            RetentionPaymentType::from_code("Pago provisional"),
+            RetentionPaymentType::Provisional
+        );
+        assert_eq!(RetentionPaymentType::from_code("05").label(), None);
+    }
+
+    #[test]
+    fn catalog_serde_round_trips_codes() {
+        let key: RetentionKey = serde_json::from_str("\"14\"").unwrap();
+        assert_eq!(key, RetentionKey::Dividends);
+        assert_eq!(serde_json::to_string(&key).unwrap(), "\"14\"");
+        assert_eq!(TaxType::from_code("002"), TaxType::Iva);
     }
 }

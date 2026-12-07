@@ -5,8 +5,8 @@ Rust tools for Mexican SAT workflows. The workspace is package-first: reusable b
 | Crate | Type | Responsibility |
 |---|---|---|
 | [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF/declaration retrieval, credential-free CSF taxpayer data, events, and typed runtime errors |
-| [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI XML parsing and complement models |
-| [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 SOAP signing, HTTP operations, and typed responses |
+| [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI and CFDI de Retenciones XML parsing and complement models |
+| [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 (CFDI and retenciones) SOAP signing, HTTP operations, and typed responses |
 | [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
 
 > [!WARNING]
@@ -114,11 +114,17 @@ sat-cli mass-download status --all
 
 # Verify a finished request, save each ZIP, and extract its XML files.
 sat-cli mass-download download REQUEST_ID
+
+# CFDI de Retenciones e Información de Pagos (constancias de retención).
+sat-cli mass-download request --service retentions --direction received --start-date 01/01/2025
+sat-cli mass-download status --all --service retentions
 ```
+
+`--service cfdi|retentions` (default `cfdi`) selects the SAT Descarga Masiva service. Retentions use SAT's `retendescargamasiva*` hosts with the same e.firma, request shape, and limits as CFDI. The service is saved in the request record, so `status` and `download` always use the service the request was submitted to; passing `--service` to them only checks that (or, with `status --all`, refreshes just that service's requests). Records saved before this option existed are CFDI.
 
 The `--password`, `--crt`, and `--key` options override saved FIEL values for one mass-download invocation. Request and status stages are explicit; the CLI does not poll. Accepted request IDs are persisted immediately, including the issued half of a `--direction both` submission when the received half fails.
 
-Packages are saved at `<documents-folder>/mass-download/<request-id>/<package-id>.zip` before extraction. Existing valid ZIPs are reused, avoiding an extra SAT download while retrying extraction. XML files are extracted into the normal RFC document directory. Unsafe ZIP paths, directories, symlinks, non-XML entries, duplicate basenames, and differing existing XML files are rejected.
+Packages are saved at `<documents-folder>/mass-download/<request-id>/<package-id>.zip` before extraction. Existing valid ZIPs are reused, avoiding an extra SAT download while retrying extraction. CFDI XML files are extracted into the normal RFC document directory and retention XML files into its `retentions/` subdirectory. Unsafe ZIP paths, directories, symlinks, non-XML entries, duplicate basenames, and differing existing XML files are rejected.
 
 SAT limits and lifecycle still apply: up to 200,000 XML records per request, package availability for 72 hours, and at most two downloads per package. Split oversized periods manually; this version does not partition or resubmit them automatically.
 
@@ -168,15 +174,18 @@ sat-cli csf parse-pdf csf.pdf --compact
 
 Reads the CSF PDF itself, offline, and prints JSON with everything it states: identity (persona física or moral), padrón status, address, place and date of issue, and the economic activities, regimes (with `c_RegimenFiscal` codes) and fiscal obligations (with their due-date text) tables, including end dates. The QR validator used by `csf scrape` has no activities or obligations. The command fails only when the file is not a CSF (no RFC or idCIF); anything it could not read cleanly is listed in `warnings`.
 
-### Parse CFDI XML
+### Parse CFDI and CFDI de Retenciones XML
 
 ```bash
 sat-cli parse invoice.xml
 sat-cli parse invoice.xml --compact
 sat-cli parse ./invoices
+sat-cli parse ~/sat-cli/documents/<RFC>/retentions
 ```
 
 A single file prints JSON. Directory mode sorts `.xml` files by path and emits one compact JSON object per line. Any unreadable or invalid entry makes the command fail after reporting all failed entries.
+
+Documents whose root element is `Retenciones` (CFDI de Retenciones e Información de Pagos 1.0 or 2.0) print `sat_cfdi::retention::Retention` JSON; every other XML is parsed as a CFDI.
 
 ## Development checks
 

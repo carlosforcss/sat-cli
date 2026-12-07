@@ -1,5 +1,7 @@
 use chrono::{DateTime, NaiveDateTime, Utc};
-use sat_mass_download::{DownloadDirection, RequestState, SubmitResult, VerifyResult};
+use sat_mass_download::{
+    DownloadDirection, MassDownloadService, RequestState, SubmitResult, VerifyResult,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -36,6 +38,9 @@ pub struct RequestRecord {
     pub version: u32,
     pub request_id: String,
     pub rfc: String,
+    /// Records written before retentions support have no service: they are CFDI.
+    #[serde(default)]
+    pub service: MassDownloadService,
     pub direction: DownloadDirection,
     pub start: NaiveDateTime,
     pub end: NaiveDateTime,
@@ -46,9 +51,11 @@ pub struct RequestRecord {
 }
 
 impl RequestRecord {
+    #[allow(clippy::too_many_arguments)]
     pub fn from_submit(
         request_id: String,
         rfc: String,
+        service: MassDownloadService,
         direction: DownloadDirection,
         start: NaiveDateTime,
         end: NaiveDateTime,
@@ -59,6 +66,7 @@ impl RequestRecord {
             version: RECORD_VERSION,
             request_id,
             rfc,
+            service,
             direction,
             start,
             end,
@@ -352,12 +360,39 @@ mod tests {
         RequestRecord::from_submit(
             request_id.to_owned(),
             rfc.to_owned(),
+            MassDownloadService::Cfdi,
             DownloadDirection::Issued,
             NaiveDateTime::default(),
             NaiveDateTime::default(),
             &result,
             submitted_at,
         )
+    }
+
+    #[test]
+    fn records_without_service_are_cfdi_and_service_round_trips() {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut retention = record("request-r", "AAA010101AAA", Utc::now());
+        retention.service = MassDownloadService::Retentions;
+        let path = save_at(temporary.path(), &retention).unwrap();
+        assert_eq!(
+            load_by_id_at(temporary.path(), "request-r")
+                .unwrap()
+                .service,
+            MassDownloadService::Retentions
+        );
+
+        let mut legacy: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(legacy["service"], "retentions");
+        legacy.as_object_mut().unwrap().remove("service");
+        fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(
+            load_by_id_at(temporary.path(), "request-r")
+                .unwrap()
+                .service,
+            MassDownloadService::Cfdi
+        );
     }
 
     #[test]

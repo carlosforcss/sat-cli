@@ -4,16 +4,25 @@
 
 ### Added
 
-- Reusable `sat-mass-download` crate for SAT Descarga Masiva v1.5 regular CFDI XML operations.
+- Reusable `sat-mass-download` crate for SAT Descarga Masiva v1.5 CFDI XML operations.
 - e.firma certificate/private-key validation, deterministic WS-Security/XMLDSIG signing, typed SAT business responses, token reuse, and pre-expiry refresh.
 - `sat-cli mass-download request`, `list`, `status`, and `download` stages with durable per-RFC request records.
 - Atomic package ZIP persistence and hardened XML extraction with saved-package reuse, path validation, duplicate detection, identical-file reuse, and conflict reporting.
+- CFDI de Retenciones e Información de Pagos download: `sat_mass_download::MassDownloadService` (`Cfdi`, `Retentions`; serde `"cfdi"`/`"retentions"`) with `endpoints()`, and `ServiceEndpoints::retentions()` for SAT's `retendescargamasiva*` hosts. Requests, signing, and limits are the same as CFDI.
+- `sat-cli mass-download request|status|download --service cfdi|retentions`. The service is saved in each request record (records without it are CFDI), so `status` and `download` always use the submitting service; `status --all` verifies each record against its own service. Retention XML is extracted into `<documents-folder>/retentions/`.
+- `sat_cfdi::retention::parse_retention` for Retenciones 1.0 and 2.0 into a `Retention` model (issuer, national/foreign receiver, period, totals and withheld taxes, related retention, stamp UUID/date, and generic complements), with `CfdiError::{NotRetention, UnsupportedRetention, InvalidRetention}`.
+- `sat_cfdi::RetentionKey` (c_CveRetenc) and `RetentionPaymentType` (c_TipoPagoRet) catalogs with `label()`; every catalog enum gains `from_code`.
+- `sat-cli parse` detects CFDI de Retenciones documents by their root element and prints them as `Retention` JSON.
 - `sat_crawler::csf` module (`CsfClient`, `parse_page`, `identifiers_from_pdf`) that scrapes SAT's public CSF QR validator for typed taxpayer data (persona física/moral identity, address, status, regimes with `c_RegimenFiscal` codes) and reads RFC/idCIF from CSF PDFs, based on `phpcfdi/csf-scraper`. It needs no credentials or browser and always uses Rustls.
 - `sat-cli csf scrape` command (`--rfc`/`--id-cif` or `--pdf`) printing that data as JSON without credentials.
 - `sat_crawler::csf::parse_constancia` reads a CSF PDF offline into a typed `Constancia` (`Domicilio`, `ActividadEconomica`, `RegimenConstancia`, `Obligacion`): place and date of issue, persona física/moral identity, padrón status, address, and the economic activities, regimes (with `c_RegimenFiscal` codes) and obligations tables with start and end dates. Tables are rebuilt from glyph positions, so wrapped cells and tables continued on the next page are read; unreadable values are reported in `warnings` instead of failing the document.
 - `sat-cli csf parse-pdf <FILE> [--compact]` printing that data as JSON.
 - `CrawlerType::DownloadDeclarations` in `sat-crawler`: downloads declaration, acuse de recibo, and paid-declaration PDFs with e.firma. `DeclarationFilters` selects fiscal years, `DeclarationKind`s (SAT's "Declaraciones" tabs: `Provisional`, `DigitalPlatforms`, `Annual`, `Informative`), and documents; each kind maps to its SAT applications (`pstcdypisr` + `ptscdecprov`, `ptscpteweb/PlaTec`, `anualpf`, `pstcdi`), and `Declaration::source` records the application. Provisional and digital-platform declarations carry their `obligations` (code and name from "Consulta por obligación"), which identifies RESICO and other regimes. Each application signs in on its own IdP when needed; expired sessions are signed in again. Research notes and the catalog of SAT declaration applications are in `crates/sat-crawler/docs/declarations.md`.
 - `sat-cli crawl download-declarations` (`--start-year`, `--end-year`, `--kind`, `--document`) saving PDFs under `<documents-folder>/declarations/` and skipping existing files.
+
+### Changed
+
+- `ServiceEndpoints::sat()` is renamed `ServiceEndpoints::cfdi()`.
 
 ### Fixed
 
