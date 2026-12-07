@@ -82,7 +82,7 @@ fn declarations_parse_prints_the_file_and_its_result() {
     assert!(output.status.success());
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(json["file"], file.to_str().unwrap());
-    assert_eq!(json["result"]["parser_version"], 1);
+    assert_eq!(json["result"]["parser_version"], 2);
     assert_eq!(json["result"]["family"], "diot");
     assert_eq!(json["result"]["document"], "acknowledgement");
     assert_eq!(json["result"]["header"]["operation_number"], "250050999999");

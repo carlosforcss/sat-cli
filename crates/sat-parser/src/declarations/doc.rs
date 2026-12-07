@@ -36,14 +36,14 @@ impl<'a> Doc<'a> {
             let page_lines: Vec<&Line> = lines[start..end].iter().collect();
             let first_page = page == lines[0].page;
             let mut header_len = header_len(&page_lines, kind, first_page);
-            // Pages without a labeled block (DIOT) repeat only the title.
-            if !first_page
-                && header_len == 0
-                && page_lines
-                    .first()
-                    .is_some_and(|line| line.text() == lines[0].text())
-            {
-                header_len = 1;
+            // Pages without a labeled block (DIOT) repeat only the title, which can wrap onto
+            // several lines.
+            if !first_page && header_len == 0 {
+                header_len = page_lines
+                    .iter()
+                    .zip(lines)
+                    .take_while(|(line, first)| line.text() == first.text())
+                    .count();
             }
             headers.push((page, page_lines[..header_len].to_vec()));
             body.extend(
@@ -133,12 +133,16 @@ fn is_footer(line: &Line) -> bool {
 }
 
 /// Legacy declarations have no `RFC:` label: identification and general data run until the first
-/// `DETERMINACIÓN` heading, and later pages repeat only the title.
+/// `DETERMINACIÓN` (or, without one, `DETALLE DEL PAGO`) heading, and later pages repeat only
+/// the title.
 fn legacy_declaration_header_len(page: &[&Line], first_page: bool) -> usize {
     let folded = |line: &Line| fold_str(&line.text());
     if first_page {
         page.iter()
-            .position(|line| folded(line).starts_with("determinacion del"))
+            .position(|line| {
+                let folded = folded(line);
+                folded.starts_with("determinacion del") || folded.starts_with("detalle del pago")
+            })
             .unwrap_or(page.len())
     } else {
         usize::from(

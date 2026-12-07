@@ -4,7 +4,10 @@
 //! (provisional, annual or DIOT, in the current or the legacy renderer), the header block every
 //! page repeats, and a body specific to the kind of document. Acuses, payment records and
 //! payment forms are read completely (concepts, capture line, bank payment, seal). Declaration
-//! bodies are read generically: label/value rows and raw tables, verbatim.
+//! bodies are read into sections of label/value fields, tables with named columns and typed
+//! 12-month histories, with the unambiguous figures (ingresos, deducciones, base gravable,
+//! impuesto a cargo, IVA, cantidad a pagar…) as `key_figures`; whatever is not recognized stays
+//! verbatim.
 //!
 //! Parsing is partial: only an unreadable PDF, an unrecognized document type or a missing
 //! operation number is an error. Anything else unexpected becomes a [`ParsedDeclaration::warnings`]
@@ -16,12 +19,14 @@
 
 mod acknowledgement;
 mod annual;
+mod body;
 mod capture;
 mod concepts;
 mod detect;
 mod diot;
 mod doc;
 mod error;
+mod figures;
 mod form;
 mod header;
 mod model;
@@ -31,18 +36,23 @@ mod provisional;
 
 pub use error::DeclarationError;
 pub use model::{
-    BankPayment, Body, CaptureLine, DocumentKind, Family, Field, Header, InstallmentItem, Layout,
-    ObligationSection, ParsedDeclaration, PaymentConcept, PaymentDetail, Section, Table,
+    BankPayment, Body, CaptureLine, DocumentKind, Family, Field, Header, History, HistoryRow,
+    InstallmentItem, Layout, ObligationSection, ParsedDeclaration, PaymentConcept, PaymentDetail,
+    PersonalDeduction, PersonalDeductions, Section, Table, TableRow,
 };
 
 use crate::pdf::{lines_from_pdf, Line};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_annual_diot;
+#[cfg(test)]
+mod tests_provisional;
 
 /// Version of the output shape and semantics. Bumped with every change to either, so stored
 /// results can be re-parsed.
-pub const PARSER_VERSION: u32 = 1;
+pub const PARSER_VERSION: u32 = 2;
 
 /// Parses a SAT declaration, acuse, payment record or payment form PDF.
 ///

@@ -62,10 +62,11 @@ Serde field names are the external JSON contract. Rename them only as an intenti
 | `pdf/text.rs` | `fold`/`fold_str`/`fold_glyphs` accent and case folding |
 | `csf/constancia.rs` | Offline CSF PDF parser over positioned text; fixtures in `csf/testdata/` |
 | `csf/identifiers.rs`, `csf/pdf_identifiers.rs` | `Rfc`, `PersonKind`, idCIF validation; RFC/idCIF reader |
-| `declarations/mod.rs`, `model.rs`, `error.rs` | `parse_declaration`, `PARSER_VERSION`, the output model (serde is the JSON contract), `DeclarationError`; `tests.rs` + `testdata/` hold synthetic positioned-line fixtures (invented values) |
-| `declarations/detect.rs`, `doc.rs`, `header.rs`, `form.rs` | Kind detection from page-1 title lines; header/body split per page; header label scanner (also legacy declaration grid); money/date parsing and the generic label/value + table reader |
+| `declarations/mod.rs`, `model.rs`, `error.rs` | `parse_declaration`, `PARSER_VERSION`, the output model (serde is the JSON contract), `DeclarationError`; `tests*.rs` + `testdata/` hold synthetic positioned-line fixtures (invented values) |
+| `declarations/detect.rs`, `doc.rs`, `header.rs`, `form.rs` | Kind detection from page-1 title lines; header/body split per page; header label scanner (also legacy declaration grid); money/date parsing, cells, clusters and column groups |
 | `declarations/concepts.rs`, `capture.rs`, `acknowledgement.rs`, `payment.rs`, `payment_form.rs` | Fully read documents: concept blocks, capture line and seal, acuse, payment record with bank block, annual installment form |
-| `declarations/provisional.rs`, `annual.rs`, `diot.rs` | Generic first-version declaration bodies (to be refined with typed readers without changing the model) |
+| `declarations/body.rs` | The body engine shared by declarations: clusters → headings, fields, tables with named columns (page-break joins, details under rows), 12-month `History` |
+| `declarations/figures.rs`, `provisional.rs`, `annual.rs`, `diot.rs` | Per-family readers on top of the engine: obligations, payment block, personal deductions, DIOT sections; key-figure labels (`figures.rs`) |
 | `csf/models.rs`, `csf/regimen_catalog.rs`, `csf/error.rs` | `Taxpayer`/`Identity`/`Regimen`, `c_RegimenFiscal` catalog, `CsfError` |
 
 ## Verification

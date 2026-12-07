@@ -1,7 +1,6 @@
 //! Readers shared by every document type: values (money, dates), cells and column groups of
 //! positioned lines, and generic label/value and table extraction.
 
-use super::model::{Field, Table};
 use crate::pdf::{fold_str, words_in, Line};
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 
@@ -131,7 +130,7 @@ pub(super) fn clusters<'a>(lines: &[&'a Line], gap: f64) -> Vec<Vec<&'a Line>> {
         match clusters.last_mut() {
             Some(cluster)
                 if cluster.last().is_some_and(|previous| {
-                    previous.page == line.page && line.y - previous.y <= gap
+                    previous.page == line.page && (-0.01..=gap).contains(&(line.y - previous.y))
                 }) =>
             {
                 cluster.push(line)
@@ -142,29 +141,44 @@ pub(super) fn clusters<'a>(lines: &[&'a Line], gap: f64) -> Vec<Vec<&'a Line>> {
     clusters
 }
 
-/// The text printed in one column of a cluster: the cells of its lines that start at the same x.
+/// The text printed in one column of a cluster: the cells of its lines that start at the same x
+/// (or are centered on the same x, for headers whose wrapped lines are centered).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Group {
     pub x0: f64,
+    pub x1: f64,
     pub text: String,
 }
 
+impl Group {
+    fn center(&self) -> f64 {
+        (self.x0 + self.x1) / 2.0
+    }
+}
+
 /// Cells of a cluster grouped by column (cells starting within `tolerance` points of the
-/// column's first cell), left to right, each column's text in top-to-bottom order.
+/// column's first cell, or centered within `tolerance` of its center), left to right, each
+/// column's text in top-to-bottom order.
 pub(super) fn column_groups(cluster: &[&Line], tolerance: f64) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for line in cluster {
         for cell in cells(line, CELL_GAP) {
-            match groups
-                .iter_mut()
-                .find(|group| (group.x0 - cell.x0).abs() <= tolerance)
-            {
+            let center = (cell.x0 + cell.x1) / 2.0;
+            match groups.iter_mut().find(|group| {
+                (group.x0 - cell.x0).abs() <= tolerance
+                    || (group.center() - center).abs() <= tolerance
+            }) {
                 Some(group) => {
-                    group.text.push(' ');
+                    // An identifier wrapped onto the next line (operation numbers) is one token.
+                    if !(is_digits(&group.text) && is_digits(&cell.text)) {
+                        group.text.push(' ');
+                    }
                     group.text.push_str(&cell.text);
+                    group.x1 = group.x1.max(cell.x1);
                 }
                 None => groups.push(Group {
                     x0: cell.x0,
+                    x1: cell.x1,
                     text: cell.text,
                 }),
             }
@@ -179,81 +193,12 @@ pub(super) fn folded_label(text: &str) -> String {
     fold_str(text.trim().trim_end_matches(':').trim())
 }
 
-/// Whether the cluster is an amount cell: money, `NO`/`SI` answers and other short values that
-/// sit in the value column of a form.
-fn is_value(text: &str) -> bool {
+/// Whether a cell is an answer or amount of a form rather than a label: money, `NO`/`SI`, and
+/// other short values that start with a digit (dates, operation numbers).
+pub(super) fn is_value(text: &str) -> bool {
     parse_money(text).is_some()
         || matches!(fold_str(text).as_str(), "si" | "no")
         || text.starts_with(|c: char| c.is_ascii_digit())
-}
-
-/// Generic, verbatim reading of a stretch of body lines into headings, label/value fields and
-/// raw table rows.
-///
-/// A cluster (wrapped lines of one printed row) is
-/// - a **heading** when it is a single uppercase cell that does not start at the label column,
-/// - a **field** when it has two columns (label, value),
-/// - a **table row** when it has three or more columns, or two columns that start with a value,
-/// - ignored text otherwise.
-pub(super) fn read_generic(lines: &[&Line]) -> Vec<Item> {
-    let label_x = lines
-        .iter()
-        .filter_map(|line| line.glyphs.first().map(|glyph| glyph.x0))
-        .fold(f64::INFINITY, f64::min);
-    let mut items: Vec<Item> = Vec::new();
-    let mut heading: Option<String> = None;
-    let mut table: Option<Table> = None;
-    let flush = |table: &mut Option<Table>, items: &mut Vec<Item>| {
-        if let Some(table) = table.take() {
-            items.push(Item::Table(table));
-        }
-    };
-    for cluster in clusters(lines, CLUSTER_GAP) {
-        let groups = column_groups(&cluster, 6.0);
-        match groups.as_slice() {
-            [] => {}
-            [only] => {
-                flush(&mut table, &mut items);
-                if only.x0 > label_x + 30.0 && is_heading(&only.text) {
-                    heading = Some(only.text.clone());
-                    items.push(Item::Heading(only.text.clone()));
-                }
-            }
-            [label, value] if !is_value(&label.text) => {
-                flush(&mut table, &mut items);
-                items.push(Item::Field(Field {
-                    label: label.text.clone(),
-                    value: value.text.clone(),
-                    section: heading.clone(),
-                }));
-            }
-            groups => {
-                let row: Vec<String> = groups.iter().map(|group| group.text.clone()).collect();
-                table
-                    .get_or_insert_with(|| Table {
-                        heading: heading.clone(),
-                        rows: Vec::new(),
-                    })
-                    .rows
-                    .push(row);
-            }
-        }
-    }
-    flush(&mut table, &mut items);
-    items
-}
-
-fn is_heading(text: &str) -> bool {
-    let mut letters = text.chars().filter(|c| c.is_alphabetic()).peekable();
-    letters.peek().is_some() && letters.all(|c| !c.is_lowercase())
-}
-
-/// What [`read_generic`] found, in print order.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum Item {
-    Heading(String),
-    Field(Field),
-    Table(Table),
 }
 
 #[cfg(test)]
@@ -318,46 +263,5 @@ mod tests {
                 "123456789"
             ]
         );
-    }
-
-    #[test]
-    fn generic_reading_splits_headings_fields_and_tables() {
-        let lines = lines_from_fixture(
-            "1 100 8 | 196:DETERMINACIÓN DEL IMPUESTO\n\
-             1 120 8 | 44:INGRESOS DEL PERIODO | 339:1,000\n\
-             1 134 8 | 44:ISR RETENIDO DE | 339:5\n\
-             1 141 8 | 44:ACUERDO A LOS REGISTROS\n\
-             1 160 8 | 44:Enero | 229:0 | 244:Presentada | 360:571199543\n\
-             1 175 8 | 44:Febrero | 229:0 | 244:Presentada | 360:575158964",
-        );
-        let refs: Vec<&Line> = lines.iter().collect();
-        let items = read_generic(&refs);
-        assert_eq!(
-            items[0],
-            Item::Heading("DETERMINACIÓN DEL IMPUESTO".to_owned())
-        );
-        let fields: Vec<&Field> = items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Field(field) => Some(field),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(fields.len(), 2);
-        assert_eq!(fields[1].label, "ISR RETENIDO DE ACUERDO A LOS REGISTROS");
-        assert_eq!(
-            fields[0].section.as_deref(),
-            Some("DETERMINACIÓN DEL IMPUESTO")
-        );
-        let tables: Vec<&Table> = items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Table(table) => Some(table),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(tables.len(), 1);
-        assert_eq!(tables[0].rows.len(), 2);
-        assert_eq!(tables[0].rows[0][2], "Presentada");
     }
 }

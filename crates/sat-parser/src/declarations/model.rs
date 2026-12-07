@@ -94,10 +94,16 @@ pub struct Header {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Field {
     pub label: String,
+    /// The value as printed (`12,000`, `(230)`, `NO`); empty when the label has none.
     pub value: String,
-    /// The heading of the part of the document the field is printed under, if any.
+    /// `value` as centavos, when it is an amount (money printed with or without decimals, `(n)`
+    /// negative). Absent for counts, answers and text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub section: Option<String>,
+    pub amount_cents: Option<i64>,
+    /// Stable identifier of a key figure (`ingresos_total`, `cantidad_a_pagar`…), absent on
+    /// fields that are only read verbatim. See `docs/declarations.md` for the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 impl Field {
@@ -105,25 +111,100 @@ impl Field {
         Self {
             label: label.into(),
             value: value.into(),
-            section: None,
+            amount_cents: None,
+            key: None,
         }
     }
 }
 
-/// A table printed in the document, as the text of every cell of every row, left to right.
-/// Cells that are blank in the PDF are absent, so rows can have different lengths.
+/// A table printed in the document with its named columns.
+///
+/// Headers wrap over several lines and are joined; every row has one cell per column (blank
+/// cells are empty strings) and wrapped cells are joined (an operation number split across two
+/// lines is rebuilt). A table that continues on the next page, where SAT prints its header
+/// again, is one table. Tables without a recognizable header keep their rows with no `columns`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Table {
-    pub heading: Option<String>,
-    pub rows: Vec<Vec<String>>,
+    /// The text printed above the header (`SUMA DE FACTURAS EMITIDAS DE TIPO INGRESO…`).
+    pub caption: Option<String>,
+    pub columns: Vec<String>,
+    pub rows: Vec<TableRow>,
+    /// The `Total` row, when the table has one.
+    pub total: Option<TableRow>,
 }
 
-/// A titled part of a document: its heading, the label/value pairs and the tables under it.
+/// A row of a [`Table`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableRow {
+    pub cells: Vec<String>,
+    /// Label/value rows printed under this row before the table's header is repeated (the
+    /// per-month amounts of the 12-month history).
+    pub details: Vec<Field>,
+}
+
+/// A 12-month history table (`MES`, an amount, `ESTATUS`, `N° DE OPERACIÓN`, `FECHA`): what was
+/// declared in earlier periods of the year and under which operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct History {
+    pub caption: Option<String>,
+    /// The header of the amount column (`INGRESOS`, `IMPUESTO A CARGO`, `MONTO`…).
+    pub concept: String,
+    pub rows: Vec<HistoryRow>,
+    /// Centavos of the `Total` row, when it has one.
+    pub total_cents: Option<i64>,
+}
+
+/// One month of a [`History`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryRow {
+    /// As printed (`ENERO`, `Enero`).
+    pub month: String,
+    /// Absent when the cell is blank (a period with no declaration).
+    pub amount_cents: Option<i64>,
+    /// As printed (`PRESENTADA-PAGADA`, `Presentada con pago en cero`, `NO PRESENTADA`).
+    pub status: String,
+    /// Operation number of the declaration of that month (9 or 12 digits); absent when it was
+    /// not filed.
+    pub operation_number: Option<String>,
+    pub filed_on: Option<NaiveDate>,
+    /// Label/value rows printed under this month (recargos, total de contribuciones…).
+    pub details: Vec<Field>,
+}
+
+/// A titled part of a document: its heading, the label/value pairs and tables directly under it,
+/// and the parts nested in it.
+///
+/// Level 1 is SAT's page-wide heading (`INGRESOS`, `DETERMINACIÓN`, `IVA ACREDITABLE`…, repeated
+/// at the top of every page it spans: one section here). Deeper `sections` are the smaller
+/// headings under it (`DETALLE DE INGRESOS COBRADOS DEL MES`, the annual `RESULTADO FISCAL`…).
+/// Text printed before any heading is the section with an empty heading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Section {
     pub heading: String,
     pub fields: Vec<Field>,
     pub tables: Vec<Table>,
+    pub histories: Vec<History>,
+    pub sections: Vec<Section>,
+}
+
+impl Section {
+    pub(crate) fn new(heading: impl Into<String>) -> Self {
+        Self {
+            heading: heading.into(),
+            fields: Vec::new(),
+            tables: Vec::new(),
+            histories: Vec::new(),
+            sections: Vec::new(),
+        }
+    }
+
+    /// Whether nothing is printed in the section or in any section nested in it.
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+            && self.tables.is_empty()
+            && self.histories.is_empty()
+            && self.sections.iter().all(Section::is_empty)
+    }
 }
 
 /// `DETALLE DEL PAGO`: the amounts payable for one obligation.
@@ -132,6 +213,9 @@ pub struct PaymentDetail {
     /// SAT's concept code (`R122`, `R21`…), legacy declarations only.
     pub code: Option<String>,
     pub name: Option<String>,
+    /// Every label/value row of the block, with `key` on `a_cargo`, `parte_actualizada`,
+    /// `recargos`, `total_contribuciones`, `total_aplicaciones`, `cantidad_a_cargo`,
+    /// `cantidad_a_pagar`, `a_favor`…
     pub fields: Vec<Field>,
 }
 
@@ -170,17 +254,54 @@ pub enum Body {
     },
     Declaration {
         obligations: Vec<ObligationSection>,
+        /// Anything printed outside an obligation.
         extra_sections: Vec<Section>,
     },
     Annual {
         sections: Vec<Section>,
+        /// The key figures of the declaration (`ingresos_acumulables`, `base_gravable`,
+        /// `impuesto_a_cargo`…), read from `sections`.
+        key_figures: Vec<Field>,
+        /// `DETERMINACIÓN DEL PAGO ISR PERSONAS FÍSICAS`.
         payment_detail: Option<PaymentDetail>,
+        /// The pre-loaded personal deductions (`DEDUCCIONES PERSONALES`), one group per kind of
+        /// deduction. Their tables are not repeated in `sections`.
+        personal_deductions: Vec<PersonalDeductions>,
     },
     Diot {
+        /// `TOTALES`, `VALOR DE ACTOS O ACTIVIDADES`, `IVA ACREDITABLE`, `IVA NO ACREDITABLE`.
         totals: Vec<Section>,
+        /// `DATOS ADICIONALES`.
         additional: Vec<Section>,
+        /// `DATOS INFORMATIVOS` and anything else.
         informative: Vec<Section>,
+        /// Key figures read from the sections (`valor_neto_actos_pagados`, `iva_pagado_acreditable`…).
+        key_figures: Vec<Field>,
+        /// `TOTAL DE OPERACIONES QUE RELACIONA`.
+        operations: Option<u32>,
+        /// The answer to `¿APLICASTE ESTÍMULOS FISCALES?`.
+        applied_incentives: Option<bool>,
     },
+}
+
+/// The pre-loaded personal deductions of one kind (`HONORARIOS MÉDICOS, DENTALES Y GASTOS
+/// HOSPITALARIOS`, `PAGOS POR SERVICIOS EDUCATIVOS (COLEGIATURAS)`…) of an annual declaration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonalDeductions {
+    /// The heading of the block, as printed.
+    pub category: String,
+    /// The answer to `¿ACEPTAS Y RECONOCES LA INFORMACIÓN PRECARGADA…?`.
+    pub accepted: Option<bool>,
+    pub items: Vec<PersonalDeduction>,
+}
+
+/// One row of the `RFC DEL EMISOR` / `MONTO DEDUCIBLE` table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonalDeduction {
+    /// RFC of the third party that issued the invoices.
+    pub issuer_rfc: String,
+    /// Centavos: this table prints decimals (`1,500.00`).
+    pub amount_cents: i64,
 }
 
 /// One `Concepto de pago` of an acuse or payment record.
@@ -239,9 +360,18 @@ pub struct InstallmentItem {
 /// What a declaration states about one obligation (`ISR retenciones por salarios`, `IVA`…).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObligationSection {
+    /// SAT's concept code (`R122`, `R21`, `R12`), legacy declarations only.
     pub code: Option<String>,
+    /// As printed: the subtitle of the pages (current) or the `R…` heading of the payment
+    /// block (legacy).
     pub name: String,
-    pub fields: Vec<Field>,
-    pub tables: Vec<Table>,
+    /// The body of the obligation by heading, `DETALLE DEL PAGO` excluded.
+    pub sections: Vec<Section>,
+    /// The unambiguous figures, copied from `sections` and `payment_detail` with `key` set and
+    /// `amount_cents` parsed: `ingresos_total`, `deducciones_total`, `base_gravable`,
+    /// `impuesto_causado`, `pagos_anteriores`, `retenciones`, `impuesto_a_cargo`,
+    /// `impuesto_a_favor`, `iva_causado`, `iva_acreditable`, `cantidad_a_pagar`… (the list is in
+    /// `docs/declarations.md`).
+    pub key_figures: Vec<Field>,
     pub payment_detail: Option<PaymentDetail>,
 }

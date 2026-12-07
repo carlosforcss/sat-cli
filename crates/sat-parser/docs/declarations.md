@@ -29,6 +29,11 @@ Samples used while building the parser are private (they contain taxpayer data);
 | `header` | No RFC or filing date, or a date or the fiscal year did not parse |
 | `payment-form` | No installment rows |
 | `concepts` | Amount lines before the first concept were ignored |
+| `structure` | Declaration bodies: some cells fit no field or table row and were kept as rows of a table without columns |
+| `obligations` | A declaration has no obligation, or an obligation's name is unknown (only its payment block is typed) |
+| `payment-detail` | An obligation has no `DETALLE DEL PAGO`, or it has neither `CANTIDAD A PAGAR` nor an amount in favor |
+| `personal-deductions` | An annual deductions table has a row that is not an RFC and an amount (the table stays generic) |
+| `totals` | DIOT: no `TOTAL DE OPERACIONES QUE RELACIONA` |
 
 ## Output
 
@@ -70,8 +75,8 @@ Legacy acuses and payments print only `Complementaria` as the declaration type a
 | `payment` | información registrada de pagos | `concepts`, `capture_line`, `bank_payment`, `seal` |
 | `payment_form` | formato para pago (annual installments) | `adr`, `document_number`, `items: [InstallmentItem]`, `total_updated`, `total_to_pay`, `updated_on`, `capture_line` |
 | `declaration` | provisional declaration | `obligations: [ObligationSection]`, `extra_sections: [Section]` |
-| `annual` | annual declaration | `sections: [Section]`, `payment_detail` |
-| `diot` | DIOT declaration | `totals`, `additional`, `informative`: `[Section]` |
+| `annual` | annual declaration | `sections: [Section]`, `key_figures: [Field]`, `payment_detail`, `personal_deductions: [PersonalDeductions]` |
+| `diot` | DIOT declaration | `totals`, `additional`, `informative`: `[Section]`, `key_figures: [Field]`, `operations`, `applied_incentives` |
 
 - `PaymentConcept { index, name, note, a_cargo, parte_actualizada, recargos, subsidio_empleo, a_favor, cantidad_a_cargo, cantidad_a_pagar, extra }`: one `Concepto de pago N`. `index` is the printed number (zero-amount concepts are omitted from payment records, so a payment can have fewer concepts than its acuse). Amounts are absent when the line is not printed (legacy a-favor-only concepts have no `cantidad_*`). `note` is a legacy complementaria's `Complementaria de …` text. `extra` keeps any other `label: amount` line verbatim (annual first-installment amounts).
 - `CaptureLine { value, total_to_pay, valid_until }`: `value` is the 20 characters without spaces. The block is read across pages: in current payments the value and total are at the bottom of page 1 and `Vigente hasta` is on page 2.
@@ -79,19 +84,55 @@ Legacy acuses and payments print only `Complementaria` as the declaration type a
 - `InstallmentItem { document, installment, installments, updated_amount, amount_to_pay }`: `document` is the operation number of the annual declaration being paid (`Documento: <op> Parcialidad: n/N`). The form has no operation number of its own, which is why it is copied into `header.operation_number`; the metadata `part` of the crawler's payment maps to `installment`.
 - `seal`: the base64 `Sello digital`, one string.
 
-### Generic declaration bodies (first version)
+### Declaration bodies
 
-Declaration, annual and DIOT bodies are kept verbatim, not interpreted. A body is read in clusters of wrapped lines (lines at most 8.5 pt apart) split into columns:
+Provisional (current and legacy), annual and DIOT declarations are read by one engine (`body.rs`) whose output keeps everything printed: sections, label/value fields, tables with named columns, and typed key figures on top. What the engine could not read stays verbatim and is counted in a `structure` warning.
 
-- one uppercase cell away from the label column → a **heading** (it becomes `Field::section` / `Table::heading` / `Section::heading` of what follows),
-- two columns, label then value → a `Field { label, value, section }` (text exactly as printed, `value` e.g. `12,000`, `NO`),
-- three or more columns → a row of a `Table { heading, rows: [[cell…]] }` (blank cells are absent, so rows can be ragged).
+**Reading.** Body lines (the header block and page footers removed) are grouped into *clusters* (the wrapped lines of one printed row, at most 8.5 pt apart; the DIOT renderer wraps at 10.2 pt and spaces rows 12.2 pt, so the gap follows the dominant line spacing) and split into columns. A cluster is:
 
-`ObligationSection { code, name, fields, tables, payment_detail }`: current provisional declarations print the obligation in a subtitle on every page (consecutive pages with the same subtitle form one obligation); legacy declarations are split at their `DETERMINACIÓN DEL IMPUESTO …` headings. `payment_detail` (`PaymentDetail { code, name, fields }`) is the `DETALLE DEL PAGO` block; legacy blocks give SAT's concept code (`R122`, `R21`…). `Annual::sections` merges consecutive parts with the same heading (every annual page repeats the heading it continues) and moves `DETERMINACIÓN DEL PAGO …` to `payment_detail`.
+- a **heading** when it is one cell in a font of 7 pt or more: 8 pt headings are SAT's page-wide sections (`INGRESOS`, `DETERMINACIÓN`, `IVA ACREDITABLE`…), 7 pt ones the smaller blocks (`DETALLE DE INGRESOS COBRADOS DEL MES`; in annual declarations a capitalized heading centered on the page is a level between the two). SAT repeats the page heading at the top of every page it spans, so repeats are one section;
+- a **table header** when it has several label cells and no value (or two cells that do not start where fields print their label). Wrapped header cells are joined (`NÚMERO DE FACTURAS` + `CANCELADAS`), also when the wrapped lines are centered over the column;
+- a **row** right after a header: cells go to the last column that starts at or before them (numbers are right-aligned, so they sit right of their header); a row with one cell per column is read by position. A `Total` row ends the table. A label left of the first header cell (DIOT) is the row label under an unnamed first column (`""`). SAT cuts rows and tables at page breaks and prints the header again: the table is joined, a status wrapped across the break is finished from the first line of the next page, and operation numbers wrapped onto two lines (`2508604474` + `14`) become one token;
+- a **field**: label and optional value (value right-aligned on the label's first line; legacy forms print it on the middle line of a wrapped label). Fields printed under a table row before the header repeats are that row's `details` (the per-month recargos under each month of the 12-month history). A field at the first label column closes the detail block above it.
 
-Known gaps of this version (typed readers per obligation can replace the generic ones without changing the model):
+Text printed above a header is the table's `caption`. Cells that fit nothing become rows of a table with no columns and a `structure` warning.
 
-- Headings are recognized by position and uppercase only, so a few table headers become sections and some wrapped labels split across two fields.
-- Tables are rows of cell texts; the columns are not named and annual tables that wrap across pages are not joined.
-- Only one taxpayer profile (persona física with actividad empresarial and salaries) has been seen: RESICO, arrendamiento, personas morales and platform declarations are read with the same generic rules.
-- Annual operation numbers inside tables wrap into two lines and stay as two cells.
+**Money.** `Field.amount_cents` is set when the value is an amount (`3,912`, `(230)`, `1,500.00`) and the label is not a count (`NÚMERO DE …`, `TRABAJADORES`): counts, `SÍ`/`NO` answers and text have none.
+
+**12-month history.** A table of `MES`, one amount column, `ESTATUS`, `N° DE OPERACIÓN DE DECLARACIÓN` and `FECHA DE PRESENTACIÓN` whose rows all parse is a `History { caption, concept, rows, total_cents }` (in `Section.histories`) with `HistoryRow { month, amount_cents, status, operation_number, filed_on, details }`: what was filed in each earlier month of the year and under which operation. A blank amount cell is `null`. Tables with several amount columns (annual payroll) or any unparseable cell stay generic `Table`s.
+
+```
+Section        { heading, fields: [Field], tables: [Table], histories: [History], sections: [Section] }
+Field          { label, value, amount_cents?, key? }            // amount_cents / key omitted when absent
+Table          { caption, columns: [string], rows: [TableRow], total: TableRow? }
+TableRow       { cells: [string]  /* one per column, "" when blank */, details: [Field] }
+History        { caption, concept, rows: [HistoryRow], total_cents }
+HistoryRow     { month, amount_cents, status, operation_number, filed_on, details: [Field] }
+ObligationSection { code, name, sections: [Section], key_figures: [Field], payment_detail }
+PaymentDetail  { code, name, fields: [Field] }
+PersonalDeductions { category, accepted, items: [{ issuer_rfc, amount_cents }] }
+```
+
+**Provisional.** Current declarations print the obligation in a subtitle on every page (consecutive pages with the same subtitle form one obligation); legacy declarations start an obligation at each `DETERMINACIÓN DEL IMPUESTO …` heading and at a `DETALLE DEL PAGO` heading that follows a payment block (salary withholdings have no determination). Legacy `DETALLE DEL PAGO` + `R122 ISR …` are one heading: `ObligationSection.code` is SAT's concept code (`R122`, `R21`, `R12`) and `name` the text after it. The legacy salary payment block (`R12`) prints two columns of labels, each with its own values; it is read left column, then right. `payment_detail` is the `DETALLE DEL PAGO` block (all its fields; nothing else lives in it). `key_figures` repeats the fields that name a known amount, with `key` set (also on the field in `sections`/`payment_detail`); the first field with a label wins because SAT prints some totals twice, and labels are matched whole, so a reworded label is never mistaken for another figure.
+
+| Obligation | Keys (`label` in the current layout / legacy) |
+|---|---|
+| ISR actividad empresarial y profesional | `ingresos_mes` (INGRESOS DEL MES / INGRESOS DEL PERIODO), `ingresos_total` (TOTAL DE INGRESOS DEL PERIODO / TOTAL DE INGRESOS), `ingresos_acumulables` (legacy TOTAL DE INGRESOS ACUMULABLES), `compras_y_gastos_periodo`, `compras_y_gastos_total` (legacy), `deducciones_total` (TOTAL DE DEDUCCIONES AUTORIZADAS), `perdidas_aplicadas`, `base_gravable`, `impuesto_causado` (IMPUESTO CAUSADO / ISR CAUSADO), `impuesto_periodo`, `pagos_anteriores` (PAGOS PROVISIONALES EFECTUADOS CON ANTERIORIDAD), `retenciones` (TOTAL DE ISR RETENIDO / IMPUESTO RETENIDO), `impuesto_a_cargo` (IMPUESTO A CARGO / ISR A CARGO), `impuesto_a_favor`, `saldo_a_favor` |
+| ISR retenciones por salarios | `sueldos_pagados`, `sueldos_exentos`, `isr_retenido_sueldos`, `isr_retenido_registros`, `impuesto_a_cargo` |
+| IVA | `actos_gravados_16`, `actos_exentos`, `iva_causado` (IVA A CARGO / IVA COBRADO DEL PERIODO A LA TASA DEL 16%), `iva_acreditable` (TOTAL DE IVA ACREDITABLE / IVA ACREDITABLE DEL PERIODO), `iva_retenido`, `iva_a_cargo` (CANTIDAD A CARGO of the determination), `saldo_favor_acreditado`, `impuesto_a_cargo`, `impuesto_a_favor`, `saldo_a_favor` |
+| every obligation, from `DETALLE DEL PAGO` | `a_cargo`, `parte_actualizada`, `recargos`, `multa_correccion_fiscal`, `total_contribuciones`, `subsidio_empleo`, `total_aplicaciones`, `cantidad_a_cargo`, `cantidad_a_pagar`, `a_favor`, `cantidad_a_favor` |
+
+An obligation whose name is not one of these (RESICO, arrendamiento, personas morales… have not been seen) is read with the same engine but only its payment block is typed, and an `obligations` warning says so.
+
+**Annual.** `sections` follow SAT's headings (`DATOS DE NÓMINA`, `DETERMINACIÓN DE LA NÓMINA A DEDUCIR`, `SUBSIDIO PARA EL EMPLEO`, `ACTIVIDAD EMPRESARIAL Y SERVICIOS PROFESIONALES (HONORARIOS)` with nested `INGRESOS`, `DEDUCCIONES AUTORIZADAS`, `RESULTADO FISCAL`, `PAGOS PROVISIONALES`, `RETENCIONES DE ISR`, `ESTADO DE POSICIÓN FINANCIERA`, `DEDUCCIONES PERSONALES`, `DETERMINACIÓN DEL IMPUESTO`, `DATOS INFORMATIVOS`). `DETERMINACIÓN DEL PAGO ISR PERSONAS FÍSICAS` is `payment_detail` (declarations with nothing to pay or claim have none). `personal_deductions` holds the pre-loaded deductions (`RFC DEL EMISOR` / `MONTO DEDUCIBLE`, the RFC of the third party and decimal amounts) and `accepted` is the answer to `¿ACEPTAS Y RECONOCES LA INFORMACIÓN PRECARGADA…?`; their tables are not repeated in `sections`. `key_figures`: `nomina_deducible`, `nomina_a_deducir`, `nomina_no_deducible`, `subsidio_disponible_total`, `subsidio_disponible`, and under the business heading `ingresos_total`, `ingresos_acumulables`, `deducciones_autorizadas`, `utilidad_fiscal`, `perdida_fiscal`, `utilidad_gravable`, `ptu_pagada`, `perdidas_aplicadas`, `pagos_provisionales`, `isr_retenido_personas_morales`, `activo`, `pasivo`, `capital`; under `DETERMINACIÓN DEL IMPUESTO` `isr_ingresos_acumulables`, `isr_deducciones_personales`, `isr_base_gravable`, `isr_tarifa_anual`, `isr_pagos_provisionales`, `isr_retenido`, `impuesto_a_cargo_ejercicio`, `impuesto_a_favor_ejercicio`; plus the payment keys above.
+
+**DIOT.** `totals` are the `TOTALES`, `VALOR DE ACTOS O ACTIVIDADES`, `IVA ACREDITABLE` and `IVA NO ACREDITABLE` sections (tables with multi-line headers; their rows start with an unnamed label column and a table can start at the bottom of one page and continue on the next), `additional` is `DATOS ADICIONALES`, `informative` everything else (`DATOS INFORMATIVOS`). `operations` is `TOTAL DE OPERACIONES QUE RELACIONA`, `applied_incentives` the answer to `¿APLICASTE ESTÍMULOS FISCALES?`. `key_figures` (label `row / column` for table cells): `actos_16_valor_total`, `actos_16_devoluciones`, `actos_16_valor_neto`, `actos_16_iva_pagado`, `iva_pagado_sin_importaciones`, `iva_pagado_total`, `iva_acreditable_total`, `iva_no_acreditable_total`, and from `DATOS ADICIONALES` `iva_retenido`, `actos_exentos`, `actos_exentos_importacion`, `actos_tasa_0`, `actos_no_objeto_nacional`, `actos_no_objeto_sin_establecimiento`.
+
+**Checked against real documents** (private samples, never committed): every current and legacy provisional declaration of the sample account (131) matches its metadata (operation number, period, year, type, filing date), the sum of the obligations' `cantidad_a_pagar` equals the capture-line total of the acuse with the same operation number, each obligation's `a_cargo` and `cantidad_a_pagar` equal its acuse concept, the obligation names equal the crawler's `obligations`, and every history row's operation number, month and filing date equals the declaration the crawler lists under that operation (1,025 rows). Annual payable totals equal their acuse.
+
+Known gaps:
+
+- Only one taxpayer profile (persona física with actividad empresarial and salaries) has been seen: RESICO, arrendamiento, personas morales and platform declarations are read by the same engine, with typed figures only in the payment block, until a sample exists to learn their labels.
+- Detail-block nesting depth is judged from font size, capitalization and centering; a new SAT layout can change which level a heading gets, never what is printed.
+- A history header with no rows followed by detail fields (a month whose row SAT omitted) stays an empty `History` plus loose `fields`.
+- `Table.rows` cells are verbatim strings: only histories, personal deductions and key figures are typed.

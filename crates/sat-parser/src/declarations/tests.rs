@@ -13,8 +13,6 @@ const ACK_DIOT: &str = include_str!("testdata/ack_diot.txt");
 const PAGO_CURRENT: &str = include_str!("testdata/pago_current.txt");
 const PAGO_LEGACY: &str = include_str!("testdata/pago_legacy.txt");
 const PAYMENT_FORM: &str = include_str!("testdata/payment_form.txt");
-const DECLARATION_CURRENT: &str = include_str!("testdata/declaration_current.txt");
-const DECLARATION_LEGACY: &str = include_str!("testdata/declaration_legacy.txt");
 
 fn parse(fixture: &str) -> ParsedDeclaration {
     parse_lines(&lines_from_fixture(fixture)).unwrap()
@@ -360,76 +358,6 @@ fn reads_an_annual_payment_form_without_an_operation_number_of_its_own() {
     assert_eq!(capture_line.valid_until, Some(date(2025, 6, 2)));
 }
 
-#[test]
-fn reads_a_current_declaration_generically() {
-    let parsed = parse(DECLARATION_CURRENT);
-    assert_eq!(parsed.document, DocumentKind::Declaration);
-    assert_eq!(parsed.layout, Layout::Current);
-    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
-    assert_eq!(parsed.header.operation_number, "240811000555");
-    assert_eq!(parsed.header.period.as_deref(), Some("Mayo"));
-    assert_eq!(parsed.header.fiscal_year, Some(2024));
-    let Body::Declaration {
-        obligations,
-        extra_sections,
-    } = &parsed.body
-    else {
-        panic!("not a declaration body");
-    };
-    assert!(extra_sections.is_empty());
-    assert_eq!(obligations.len(), 1);
-    let obligation = &obligations[0];
-    assert_eq!(obligation.name, "ISR retenciones por salarios");
-    assert!(obligation
-        .fields
-        .iter()
-        .any(|field| field.label == "PAGOS DE SUELDOS" && field.value == "12,000"));
-    assert!(obligation
-        .fields
-        .iter()
-        .any(|field| field.label == "NÚMERO DE TRABAJADORES POR SUELDOS" && field.value == "3"));
-    let detail = obligation.payment_detail.as_ref().unwrap();
-    assert_eq!(detail.name.as_deref(), Some("ISR RETENCIONES POR SALARIOS"));
-    assert_eq!(
-        detail
-            .fields
-            .iter()
-            .map(|f| f.label.as_str())
-            .collect::<Vec<_>>(),
-        ["A CARGO", "CANTIDAD A PAGAR"]
-    );
-}
-
-#[test]
-fn reads_a_legacy_declaration_header_from_its_grid() {
-    let parsed = parse(DECLARATION_LEGACY);
-    assert_eq!(parsed.layout, Layout::Legacy);
-    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
-    let header = &parsed.header;
-    assert_eq!(header.rfc.as_deref(), Some("XAXX010101000"));
-    assert_eq!(header.curp.as_deref(), Some("XAXX010101HDFXXX00"));
-    assert_eq!(header.name.as_deref(), Some("PEREZ LOPEZ JUAN"));
-    assert_eq!(header.declaration_type.as_deref(), Some("Complementaria"));
-    assert_eq!(
-        header.complementary_type.as_deref(),
-        Some("Obligación no presentada")
-    );
-    assert_eq!(header.period.as_deref(), Some("Diciembre"));
-    assert_eq!(header.fiscal_year, Some(2024));
-    assert_eq!(header.filed_at.unwrap().to_string(), "2025-01-30 22:43:00");
-    assert_eq!(header.operation_number, "619000111");
-    let Body::Declaration { obligations, .. } = &parsed.body else {
-        panic!("not a declaration body");
-    };
-    assert_eq!(
-        obligations[0].name,
-        "DETERMINACIÓN DEL IMPUESTO SOBRE LA RENTA"
-    );
-    assert!(obligations[0]
-        .fields
-        .contains(&Field::new("INGRESOS DEL PERIODO", "724,821")));
-}
-
 /// Moves the operation number of every page header onto two lines.
 fn with_wrapped_operation_number(fixture: &str) -> String {
     let mut out = String::new();
@@ -602,7 +530,7 @@ fn a_readable_pdf_of_another_kind_is_an_unknown_type() {
 #[test]
 fn the_output_serializes_with_stable_tags() {
     let json = serde_json::to_value(parse(PAYMENT_FORM)).unwrap();
-    assert_eq!(json["parser_version"], 1);
+    assert_eq!(json["parser_version"], PARSER_VERSION);
     assert_eq!(json["family"], "annual");
     assert_eq!(json["layout"], "current");
     assert_eq!(json["document"], "payment_form");
@@ -625,8 +553,6 @@ fn a_document_missing_any_one_line_never_panics() {
         PAGO_CURRENT,
         PAGO_LEGACY,
         PAYMENT_FORM,
-        DECLARATION_CURRENT,
-        DECLARATION_LEGACY,
     ] {
         let rows: Vec<&str> = fixture
             .lines()
