@@ -6,6 +6,9 @@ use quick_xml::name::ResolveResult;
 use serde::{Deserialize, Serialize};
 
 const NS_PAYMENTS: &str = "http://www.sat.gob.mx/Pagos20";
+/// Recepción de pagos 1.0 (CFDI 3.3). Same elements as 2.0 without `Totales`, `ObjetoImpDR`,
+/// `EquivalenciaDR` or taxes, and with `MetodoDePagoDR` and `TipoCambioDR` on each document.
+const NS_PAYMENTS_1: &str = "http://www.sat.gob.mx/Pagos";
 const NS_PAYROLL: &str = "http://www.sat.gob.mx/nomina12";
 const NS_FREIGHT: &str = "http://www.sat.gob.mx/CartaPorte31";
 const NS_FISCAL_STAMP: &str = "http://www.sat.gob.mx/TimbreFiscalDigital";
@@ -32,12 +35,29 @@ pub struct Complement {
     pub cfdi_seal: Option<String>,
     pub sat_seal: Option<String>,
 
+    /// Every complement the CFDI declares, in document order, including those this parser does
+    /// not read (`read == false`).
+    pub declared: Vec<DeclaredComplement>,
+
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payroll: Option<PayrollComplement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payments: Option<PaymentsComplement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub freight_transport: Option<FreightTransportComplement>,
+}
+
+/// A complement present in `cfdi:Complemento`, identified by its namespace and version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DeclaredComplement {
+    /// Namespace URI, e.g. `http://www.sat.gob.mx/nomina12`.
+    pub namespace: String,
+    /// Local element name, e.g. `Nomina`.
+    pub name: String,
+    /// Its `Version` attribute (`version` in the Timbre Fiscal Digital 1.0).
+    pub version: Option<String>,
+    /// Whether this parser reads it into a typed field of [`Complement`].
+    pub read: bool,
 }
 
 /// Parse the inner XML content of a `cfdi:Complemento` element into a flat Complement struct.
@@ -65,18 +85,12 @@ pub fn parse_complement(inner_xml: &str, inherited_ns: &str) -> Result<Complemen
             Ok((ns, Event::Start(element))) => {
                 depth += 1;
                 if depth == 2 {
-                    let namespace = bound_ns_uri(ns)?;
-                    let local_name = element.local_name();
-                    let local = std::str::from_utf8(local_name.as_ref()).map_err(xml_error)?;
-                    dispatch_into(&mut complement, &namespace, local, inner_xml)?;
+                    declare(&mut complement, ns, &element, inner_xml)?;
                 }
             }
             Ok((ns, Event::Empty(element))) => {
                 if depth == 1 {
-                    let namespace = bound_ns_uri(ns)?;
-                    let local_name = element.local_name();
-                    let local = std::str::from_utf8(local_name.as_ref()).map_err(xml_error)?;
-                    dispatch_into(&mut complement, &namespace, local, inner_xml)?;
+                    declare(&mut complement, ns, &element, inner_xml)?;
                 }
             }
             Ok((_, Event::End(_))) => {
@@ -101,12 +115,40 @@ fn bound_ns_uri(ns: ResolveResult<'_>) -> Result<String, CfdiError> {
     }
 }
 
+/// Records a top-level complement element and reads it when its namespace is supported.
+fn declare(
+    complement: &mut Complement,
+    ns: ResolveResult<'_>,
+    element: &quick_xml::events::BytesStart<'_>,
+    inner_xml: &str,
+) -> Result<(), CfdiError> {
+    let namespace = bound_ns_uri(ns)?;
+    let local_name = element.local_name();
+    let local = std::str::from_utf8(local_name.as_ref()).map_err(xml_error)?;
+    let mut version = None;
+    for attribute in element.attributes().flatten() {
+        let key = attribute.key.local_name();
+        if key.as_ref() == b"Version" || key.as_ref() == b"version" {
+            version = Some(attribute.unescape_value().map_err(xml_error)?.into_owned());
+        }
+    }
+    let read = dispatch_into(complement, &namespace, local, inner_xml)?;
+    complement.declared.push(DeclaredComplement {
+        namespace,
+        name: local.to_owned(),
+        version,
+        read,
+    });
+    Ok(())
+}
+
+/// Reads a supported complement into `complement`; `false` when the namespace is not supported.
 fn dispatch_into(
     complement: &mut Complement,
     namespace: &str,
     local_name: &str,
     inner_xml: &str,
-) -> Result<(), CfdiError> {
+) -> Result<bool, CfdiError> {
     let element_xml = capture_element(inner_xml, local_name);
     match namespace {
         NS_FISCAL_STAMP => {
@@ -120,15 +162,15 @@ fn dispatch_into(
         NS_PAYROLL => {
             complement.payroll = Some(quick_xml::de::from_str(&element_xml)?);
         }
-        NS_PAYMENTS => {
+        NS_PAYMENTS | NS_PAYMENTS_1 => {
             complement.payments = Some(quick_xml::de::from_str(&element_xml)?);
         }
         NS_FREIGHT => {
             complement.freight_transport = Some(quick_xml::de::from_str(&element_xml)?);
         }
-        _ => {}
+        _ => return Ok(false),
     }
-    Ok(())
+    Ok(true)
 }
 
 fn xml_error(error: impl std::fmt::Display) -> CfdiError {

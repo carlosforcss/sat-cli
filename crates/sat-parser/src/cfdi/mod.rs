@@ -38,6 +38,13 @@ pub use payroll::{
     Subcontracting,
 };
 
+/// Version of what [`parse`] reads from a CFDI. Stored with the rows built from its output so a
+/// later parser that reads more can find the documents read by an older one. Bump it whenever a
+/// document parses differently: a new complement or version, or a field that was ignored.
+///
+/// 1: Pagos 1.0 and the list of declared complements.
+pub const PARSER_VERSION: u32 = 1;
+
 /// Parse a CFDI XML document from a UTF-8 string.
 pub fn parse(xml: &str) -> Result<Invoice, CfdiError> {
     // Strip UTF-8 BOM if present.

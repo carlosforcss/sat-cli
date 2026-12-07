@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 pub struct PaymentsComplement {
     #[serde(rename(deserialize = "@Version"))]
     pub version: String,
-    #[serde(rename(deserialize = "Totales"))]
-    pub totals: PaymentTotals,
+    /// Absent in Pagos 1.0.
+    #[serde(rename(deserialize = "Totales"), default)]
+    pub totals: Option<PaymentTotals>,
     #[serde(rename(deserialize = "Pago"), default)]
     pub payments: Vec<Payment>,
 }
@@ -86,8 +87,15 @@ pub struct RelatedDocument {
     pub fiscal_id: Option<String>,
     #[serde(rename(deserialize = "@MonedaDR"))]
     pub document_currency: Currency,
+    /// Pagos 2.0 only.
     #[serde(rename(deserialize = "@EquivalenciaDR"), default)]
     pub exchange_equivalence: Option<String>,
+    /// Pagos 1.0 only (`TipoCambioDR`); kept as printed, not converted to an equivalence.
+    #[serde(rename(deserialize = "@TipoCambioDR"), default)]
+    pub document_exchange_rate: Option<String>,
+    /// Pagos 1.0 only (`MetodoDePagoDR`), e.g. `PPD`.
+    #[serde(rename(deserialize = "@MetodoDePagoDR"), default)]
+    pub document_payment_method: Option<String>,
     #[serde(rename(deserialize = "@NumParcialidad"))]
     pub installment_number: String,
     #[serde(rename(deserialize = "@ImpSaldoAnt"))]
@@ -96,8 +104,9 @@ pub struct RelatedDocument {
     pub paid_amount: String,
     #[serde(rename(deserialize = "@ImpSaldoInsoluto"))]
     pub outstanding_balance: String,
-    #[serde(rename(deserialize = "@ObjetoImpDR"))]
-    pub tax_object: TaxObject,
+    /// Pagos 2.0 only.
+    #[serde(rename(deserialize = "@ObjetoImpDR"), default)]
+    pub tax_object: Option<TaxObject>,
 
     #[serde(rename(deserialize = "ImpuestosDR"), default)]
     pub taxes: Option<RelatedDocumentTaxes>,
