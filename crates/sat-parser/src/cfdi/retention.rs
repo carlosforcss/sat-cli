@@ -3,7 +3,7 @@
 //! Both versions are read into one [`Retention`] model. Amounts stay as the XML strings;
 //! complements other than the fiscal stamp are kept generically as attribute lists.
 
-use crate::CfdiError;
+use crate::cfdi::CfdiError;
 use chrono::NaiveDateTime;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::name::ResolveResult;
@@ -29,7 +29,7 @@ pub struct Retention {
     pub issued_at: NaiveDateTime,
     /// `LugarExpRetenc` postal code (2.0 only).
     pub issued_place: Option<String>,
-    /// `CveRetenc` as written in the XML (c_CveRetenc, see [`crate::RetentionKey`]).
+    /// `CveRetenc` as written in the XML (c_CveRetenc, see [`crate::cfdi::RetentionKey`]).
     pub key: String,
     /// `DescRetenc`.
     pub key_description: Option<String>,
@@ -118,7 +118,7 @@ pub struct WithheldTax {
     pub tax: Option<String>,
     /// `MontoRet` (1.0 `montoRet`).
     pub amount: String,
-    /// `TipoPagoRet` as written (see [`crate::RetentionPaymentType`]).
+    /// `TipoPagoRet` as written (see [`crate::cfdi::RetentionPaymentType`]).
     pub payment_type: String,
 }
 

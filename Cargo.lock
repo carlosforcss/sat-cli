@@ -2569,17 +2569,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
-name = "sat-cfdi"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "quick-xml",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "sat-cli"
 version = "0.1.0"
 dependencies = [
@@ -2591,9 +2580,9 @@ dependencies = [
  "dirs",
  "openssl",
  "rpassword",
- "sat-cfdi",
  "sat-crawler",
  "sat-mass-download",
+ "sat-parser",
  "serde",
  "serde_json",
  "tempfile",
@@ -2613,8 +2602,8 @@ dependencies = [
  "chromiumoxide",
  "chrono",
  "futures",
- "pdf-extract",
  "reqwest",
+ "sat-parser",
  "scraper",
  "serde",
  "serde_json",
@@ -2643,6 +2632,18 @@ dependencies = [
  "uuid",
  "wiremock",
  "zeroize",
+]
+
+[[package]]
+name = "sat-parser"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "pdf-extract",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

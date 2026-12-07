@@ -52,7 +52,7 @@ impl Rfc {
 }
 
 /// Validates an idCIF. It is interpolated into the SAT URL, so only ASCII alphanumerics pass.
-pub(crate) fn validate_id_cif(input: &str) -> Result<String, CsfError> {
+pub fn validate_id_cif(input: &str) -> Result<String, CsfError> {
     let value = input.trim();
     if value.is_empty() || !value.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(CsfError::InvalidIdCif(input.to_owned()));

@@ -3,7 +3,7 @@ members = [
     "crates/sat-cli",
     "crates/sat-crawler",
     "crates/sat-mass-download",
-    "crates/sat-cfdi",
+    "crates/sat-parser",
 ]
 resolver = "2"
 

@@ -1,4 +1,4 @@
-use crate::catalogs::{ContractType, PaymentRegime, PayrollPeriodicity};
+use crate::cfdi::catalogs::{ContractType, PaymentRegime, PayrollPeriodicity};
 use serde::{Deserialize, Deserializer, Serialize};
 
 fn deserialize_si_no<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {

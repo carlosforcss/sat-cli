@@ -8,7 +8,7 @@ Reusable SAT portal automation library. The `sat-cli` crate is one consumer, not
 - The library never chooses download directories or writes downloaded documents.
 - Invoice, CSF, and declaration bytes leave the crate through content event handlers.
 - Declaration portal behavior (pages, endpoints, payloads, quirks) is documented in `docs/declarations.md`; update it with any portal change.
-- `csf/` is the credential-free CSF data scraper (public QR validator) and the offline CSF PDF parser. It returns typed data, performs no retries, reads no config, and writes no files; keep it independent of `Crawler`, handlers, and the browser.
+- `csf/` is the credential-free CSF data scraper (public QR validator). Offline CSF PDF parsing, `Rfc`, and the taxpayer types live in `sat-parser`; this crate must not re-export them. It returns typed data, performs no retries, reads no config, and writes no files; keep it independent of `Crawler`, handlers, and the browser.
 - User-facing lifecycle and progress leave through `CrawlObserver`.
 - Detailed diagnostics use `tracing`; the library never installs a subscriber.
 - CLI prompts, environment diagnostics, credential persistence, and file naming belong in `sat-cli`.
@@ -69,7 +69,7 @@ Keep developer diagnostics in structured `tracing` events. Never add a generic u
 | `events.rs` | Host integration traits and payloads |
 | `observer.rs` | Typed client-facing lifecycle, retry, and progress events |
 | `crawls/` | SAT workflows |
-| `csf/` | Credential-free CSF taxpayer-data client: HTML parser, RFC/idCIF validation, PDF identifier reader, regime catalog; offline CSF PDF parser (`constancia.rs`) over positioned PDF text (`layout.rs`), with anonymised positioned-text fixtures in `csf/testdata/` |
+| `csf/` | Credential-free CSF taxpayer-data client (`client.rs`), validator HTML parser (`page.rs`) and `CsfClientError`; everything pure is in `sat-parser` |
 | `utils.rs` | Private HTTP, date, captcha, and retry helpers |
 | `constants.rs` | Private SAT endpoints/selectors |
 | `declarations/` | Declaration application clients and parsers: application registry (`apps`), JSON search family (`json_portal`), annual result fragment (`annual`), legacy WebForms grid (`legacy`), cookie-jar HTTP client |

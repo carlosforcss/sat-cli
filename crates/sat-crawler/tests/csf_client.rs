@@ -1,4 +1,5 @@
-use sat_crawler::csf::{CsfClient, CsfError, Identity};
+use sat_crawler::csf::{CsfClient, CsfClientError};
+use sat_parser::csf::{CsfError, Identity};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -41,11 +42,11 @@ async fn invalid_input_fails_before_any_request() {
 
     assert!(matches!(
         client.fetch("bad-rfc", "1904014102123").await,
-        Err(CsfError::InvalidRfc(_))
+        Err(CsfClientError::Document(CsfError::InvalidRfc(_)))
     ));
     assert!(matches!(
         client.fetch("DIM8701081LA", "12&D3=x").await,
-        Err(CsfError::InvalidIdCif(_))
+        Err(CsfClientError::Document(CsfError::InvalidIdCif(_)))
     ));
     assert!(server.received_requests().await.unwrap().is_empty());
 }
@@ -67,11 +68,11 @@ async fn not_found_page_and_http_failures_are_distinct_errors() {
 
     assert!(matches!(
         client.fetch("COSC8001137NA", "1").await,
-        Err(CsfError::NotFound(_))
+        Err(CsfClientError::NotFound(_))
     ));
     assert!(matches!(
         client.fetch("COSC8001137NA", "2").await,
-        Err(CsfError::HttpStatus(503))
+        Err(CsfClientError::HttpStatus(503))
     ));
 }
 
@@ -89,7 +90,7 @@ async fn transport_errors_do_not_leak_the_taxpayer_data() {
         .await
         .unwrap_err();
     let message = error.to_string();
-    assert!(matches!(error, CsfError::Request(_)), "{message}");
+    assert!(matches!(error, CsfClientError::Request(_)), "{message}");
     assert!(!message.contains("COSC8001137NA"), "{message}");
     assert!(!message.contains("1904014102123"), "{message}");
 }
@@ -98,7 +99,7 @@ async fn transport_errors_do_not_leak_the_taxpayer_data() {
 fn rejects_an_unparseable_endpoint() {
     assert!(matches!(
         CsfClient::with_endpoint("not a url"),
-        Err(CsfError::InvalidEndpoint(_))
+        Err(CsfClientError::InvalidEndpoint(_))
     ));
 }
 
@@ -107,7 +108,7 @@ async fn pdf_without_text_never_reaches_sat() {
     let server = MockServer::start().await;
     assert!(matches!(
         client(&server).fetch_from_pdf(b"not a pdf").await,
-        Err(CsfError::Pdf(_))
+        Err(CsfClientError::Document(CsfError::Pdf(_)))
     ));
     assert!(server.received_requests().await.unwrap().is_empty());
 }

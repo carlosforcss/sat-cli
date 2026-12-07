@@ -167,7 +167,7 @@ Research notes (pages, endpoints, payloads) are in [`docs/declarations.md`](docs
 
 ## Read CSF taxpayer data
 
-Every CSF prints a QR code that opens SAT's public validator page. `sat_crawler::csf::CsfClient` requests that page for an RFC and idCIF and parses it into a typed `Taxpayer`: identity (persona física or moral), registered address, taxpayer status, and fiscal regimes with their `c_RegimenFiscal` codes. No e.firma, CIEC, browser, or CAPTCHA is involved, and nothing is written to disk. The approach and field set follow [`phpcfdi/csf-scraper`](https://github.com/phpcfdi/csf-scraper) (MIT).
+Every CSF prints a QR code that opens SAT's public validator page. `sat_crawler::csf::CsfClient` requests that page for an RFC and idCIF and parses it into a typed `sat_parser::csf::Taxpayer`: identity (persona física or moral), registered address, taxpayer status, and fiscal regimes with their `c_RegimenFiscal` codes. No e.firma, CIEC, browser, or CAPTCHA is involved, and nothing is written to disk. The approach and field set follow [`phpcfdi/csf-scraper`](https://github.com/phpcfdi/csf-scraper) (MIT).
 
 ```rust,no_run
 use sat_crawler::csf::CsfClient;
@@ -186,25 +186,25 @@ println!("{}", serde_json::to_string_pretty(&taxpayer)?);
 # }
 ```
 
-`parse_page(html, &rfc, id_cif)` and `identifiers_from_pdf(bytes)` are public for callers that fetch pages or read PDFs themselves.
+`parse_page(html, &rfc, id_cif)` is public for callers that fetch pages themselves, and `sat_parser::csf::identifiers_from_pdf(bytes)` reads the RFC and idCIF from a PDF. `Taxpayer`, `Identity`, `Regimen`, `Rfc`, and `PersonKind` live in `sat-parser`.
 
 - The RFC is validated (12 characters = moral, 13 = física) and upper-cased; the idCIF must be ASCII alphanumeric because it is placed in the SAT URL. Invalid input fails before any request.
 - Rows are matched by their SAT label, not by position. Unknown labels are kept in `extra_data`; a page with no recognized label is `UnrecognizedPage`.
 - Text fields are SAT's values with whitespace normalized; blank or missing values are `""`. Dates are ISO `NaiveDate`, `None` when SAT omits them. `regimen_id` is `None` for regime texts outside the bundled catalog.
-- SAT's "no information" answer is `CsfError::NotFound(message)` with SAT's own message. HTTP failures are `HttpStatus`; transport failures are `Request`, whose text never includes the RFC or idCIF.
+- SAT's "no information" answer is `CsfClientError::NotFound(message)` with SAT's own message. HTTP failures are `HttpStatus`; transport failures are `Request`, whose text never includes the RFC or idCIF. An invalid RFC or idCIF, or an unreadable PDF, is `CsfClientError::Document(sat_parser::csf::CsfError)`.
 - Requests are not retried; callers own retry and rate policy.
-- PDF text is extracted in-process (`pdf-extract`); no `pdftotext` install is needed. Only the `RFC:` and `idCIF:` lines are read.
+- PDF text is extracted in-process by `sat-parser`; no `pdftotext` install is needed. Only the `RFC:` and `idCIF:` lines are read.
 - This client always uses Rustls with normal certificate validation (the rest of the crate uses the system TLS stack).
 
 Use `CsfClient::with_endpoint` for compatible private endpoints and local tests. Test fixtures `scrap_*.html`, `error.html`, and `csf-content.txt` come from `phpcfdi/csf-scraper` under its MIT license (`tests/fixtures/csf/LICENSE-phpcfdi-csf-scraper`).
 
 ## Parse a CSF PDF
 
-`sat_crawler::csf::parse_constancia(bytes)` reads everything a Constancia de Situación Fiscal PDF states into a `Constancia`: RFC, idCIF, place and date of issue, identity (`Identity::Fisica` or `Identity::Moral` with razón social and régimen de capital), nombre comercial, padrón status and dates, `domicilio`, and the three tables: `actividades` (orden, descripción, porcentaje, fecha inicio/fin), `regimenes` (with `c_RegimenFiscal` code) and `obligaciones` (descripción, vencimiento text, fecha inicio/fin). It is offline: no request, no browser, nothing written.
+`sat_parser::csf::parse_constancia(bytes)` (in the `sat-parser` crate, which has no network code) reads everything a Constancia de Situación Fiscal PDF states into a `Constancia`: RFC, idCIF, place and date of issue, identity (`Identity::Fisica` or `Identity::Moral` with razón social and régimen de capital), nombre comercial, padrón status and dates, `domicilio`, and the three tables: `actividades` (orden, descripción, porcentaje, fecha inicio/fin), `regimenes` (with `c_RegimenFiscal` code) and `obligaciones` (descripción, vencimiento text, fecha inicio/fin). It is offline: no request, no browser, nothing written.
 
 ```rust,no_run
 # fn example() -> Result<(), Box<dyn std::error::Error>> {
-let constancia = sat_crawler::csf::parse_constancia(&std::fs::read("csf.pdf")?)?;
+let constancia = sat_parser::csf::parse_constancia(&std::fs::read("csf.pdf")?)?;
 for obligacion in &constancia.obligaciones {
     println!("{} — {}", obligacion.descripcion, obligacion.vencimiento);
 }
@@ -217,7 +217,7 @@ if !constancia.warnings.is_empty() {
 
 - The text layer is read with glyph positions. Table columns come from the header row (SAT centers each header in its column), so a word belongs to the column under it; a row starts at the line with its "Fecha Inicio" value. Wrapped cells, rows split by a page break, and tables continued on the next page without a repeated header are rebuilt.
 - Labeled values (identification and address) are matched by label, one or two columns per line; wrapped values follow the label they sit under.
-- Only bytes that are not a CSF (no valid `RFC:` or `idCIF:`) are an error (`CsfError::Pdf`, `EmptyPdf`, `RfcNotInPdf`, `IdCifNotInPdf`, `InvalidRfc`, `InvalidIdCif`). A missing section, a missing required cell, or a value that cannot be parsed is reported in `warnings` and leaves that value `None`; the rest of the document is still returned. Empty tables are valid and produce no warning.
+- Only bytes that are not a CSF (no valid `RFC:` or `idCIF:`) are an error (`sat_parser::csf::CsfError::Pdf`, `EmptyPdf`, `RfcNotInPdf`, `IdCifNotInPdf`, `InvalidRfc`, `InvalidIdCif`). A missing section, a missing required cell, or a value that cannot be parsed is reported in `warnings` and leaves that value `None`; the rest of the document is still returned. Empty tables are valid and produce no warning.
 - Text fields are what the PDF shows with whitespace normalized, `""` when blank. Dates are ISO `NaiveDate` from `29 DE JULIO DE 2006` or `19/08/2019`; `issued_at` falls back to the date of the *cadena original* when the "Lugar y Fecha de Emisión" line cannot be read. `orden` is stored as printed: SAT repeats and reorders it, so use the row position as identity. The CSF prints no birth or constitution date; those fields are `None` (the QR validator has them).
 - Contact and domicile-status labels some layouts print (`Correo Electrónico`, `Tel. Fijo Lada`, `Estado del domicilio`, ...) land in `extra_data`.
 - The JSON form (`serde`) is snake_case with the identity fields flattened next to a `tipo_persona` tag, like `Taxpayer`.

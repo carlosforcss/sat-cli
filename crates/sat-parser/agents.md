@@ -1,16 +1,18 @@
-# sat-cfdi
+# sat-parser
+
+One pure crate for all SAT document parsing: `cfdi/` (XML), `csf/` (Constancia PDF and taxpayer types), `pdf/` (shared PDF layer: open/truncate at last `%%EOF`/decrypt/`catch_unwind`, positioned lines and words, `fold_str`). No network, async, or filesystem access; network code stays in `sat-crawler`. Everything below describes `cfdi/` (paths relative to `src/cfdi/`).
 
 Typed parser for Mexican SAT CFDI XML. Supports CFDI 3.3/4.0 and typed Pagos 2.0, Nómina 1.2, Carta Porte 3.1, and Timbre Fiscal Digital data, plus CFDI de Retenciones e Información de Pagos 1.0/2.0 (`retention` module).
 
 ## Public entry points
 
 ```rust
-use sat_cfdi::{parse, parse_bytes};
+use sat_parser::cfdi::{parse, parse_bytes};
 
 let invoice = parse(xml)?;
 let invoice_from_bytes = parse_bytes(bytes)?;
 # let _ = (invoice, invoice_from_bytes);
-# Ok::<(), sat_cfdi::CfdiError>(())
+# Ok::<(), sat_parser::cfdi::CfdiError>(())
 ```
 
 - `parse(&str)` strips a UTF-8 BOM and rejects HTML error pages.
@@ -51,12 +53,23 @@ Namespace declarations may live on the root CFDI element. `root_ns_decls`, `spli
 
 Serde field names are the external JSON contract. Rename them only as an intentional breaking change.
 
+## Other modules
+
+| Path | Responsibility |
+|---|---|
+| `pdf/open.rs` | `PdfError`, truncation after the last `%%EOF`, `with_document`, `text_from_pdf`, test `minimal_pdf` builder |
+| `pdf/layout.rs` | Glyphs → `Line`/`Word` with horizontal extents; `lines_from_fixture` for tests |
+| `pdf/text.rs` | `fold`/`fold_str`/`fold_glyphs` accent and case folding |
+| `csf/constancia.rs` | Offline CSF PDF parser over positioned text; fixtures in `csf/testdata/` |
+| `csf/identifiers.rs`, `csf/pdf_identifiers.rs` | `Rfc`, `PersonKind`, idCIF validation; RFC/idCIF reader |
+| `csf/models.rs`, `csf/regimen_catalog.rs`, `csf/error.rs` | `Taxpayer`/`Identity`/`Regimen`, `c_RegimenFiscal` catalog, `CsfError` |
+
 ## Verification
 
 ```bash
-cargo test --package sat-cfdi
-cargo clippy --package sat-cfdi --all-targets -- -D warnings
-cargo package --package sat-cfdi --allow-dirty
+cargo test --package sat-parser
+cargo clippy --package sat-parser --all-targets -- -D warnings
+cargo package --package sat-parser --allow-dirty
 ```
 
 Parser regression tests should use realistic minimized XML and assert typed values or error variants, not source text.

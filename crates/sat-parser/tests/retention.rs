@@ -1,6 +1,6 @@
 use chrono::NaiveDateTime;
-use sat_cfdi::retention::{parse_retention, Retention, RetentionNationality};
-use sat_cfdi::{CfdiError, RetentionKey, RetentionPaymentType};
+use sat_parser::cfdi::retention::{parse_retention, Retention, RetentionNationality};
+use sat_parser::cfdi::{CfdiError, RetentionKey, RetentionPaymentType};
 
 fn fixture(name: &str) -> Retention {
     let path = format!(

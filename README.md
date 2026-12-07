@@ -4,8 +4,8 @@ Rust tools for Mexican SAT workflows. The workspace is package-first: reusable b
 
 | Crate | Type | Responsibility |
 |---|---|---|
-| [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF/declaration retrieval, credential-free CSF taxpayer data, events, and typed runtime errors |
-| [`sat-cfdi`](crates/sat-cfdi) | Library | Typed CFDI and CFDI de Retenciones XML parsing and complement models |
+| [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF/declaration retrieval, credential-free CSF QR-validator client, events, and typed runtime errors |
+| [`sat-parser`](crates/sat-parser) | Library | Pure parsers for SAT documents: CFDI and CFDI de Retenciones XML, Constancia de Situación Fiscal PDF, and the shared PDF layer |
 | [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 (CFDI and retenciones) SOAP signing, HTTP operations, and typed responses |
 | [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
 
@@ -28,7 +28,7 @@ Add any reusable package independently:
 ```toml
 [dependencies]
 sat-crawler = "0.1"
-sat-cfdi = "0.1"
+sat-parser = "0.1"
 sat-mass-download = "0.1"
 ```
 
@@ -43,7 +43,7 @@ config.validate()?;
 # Ok::<(), sat_crawler::ConfigError>(())
 ```
 
-`sat-crawler` does not persist credentials or downloaded files. Host applications provide content handlers and choose their own storage. An optional `CrawlObserver` supplies typed lifecycle, retry, and progress events for UI or telemetry integrations. `sat-mass-download` likewise performs no polling or filesystem work: applications explicitly authenticate, submit, verify, and download. See the [crawler package guide](crates/sat-crawler/README.md), [mass-download package guide](crates/sat-mass-download/README.md), and [CFDI package guide](crates/sat-cfdi/README.md).
+`sat-crawler` does not persist credentials or downloaded files. Host applications provide content handlers and choose their own storage. An optional `CrawlObserver` supplies typed lifecycle, retry, and progress events for UI or telemetry integrations. `sat-mass-download` likewise performs no polling or filesystem work: applications explicitly authenticate, submit, verify, and download. See the [crawler package guide](crates/sat-crawler/README.md), [mass-download package guide](crates/sat-mass-download/README.md), and [parser package guide](crates/sat-parser/README.md).
 
 ## CLI configuration
 
@@ -185,7 +185,7 @@ sat-cli parse ~/sat-cli/documents/<RFC>/retentions
 
 A single file prints JSON. Directory mode sorts `.xml` files by path and emits one compact JSON object per line. Any unreadable or invalid entry makes the command fail after reporting all failed entries.
 
-Documents whose root element is `Retenciones` (CFDI de Retenciones e Información de Pagos 1.0 or 2.0) print `sat_cfdi::retention::Retention` JSON; every other XML is parsed as a CFDI.
+Documents whose root element is `Retenciones` (CFDI de Retenciones e Información de Pagos 1.0 or 2.0) print `sat_parser::cfdi::retention::Retention` JSON; every other XML is parsed as a CFDI.
 
 ## Development checks
 
@@ -194,6 +194,6 @@ cargo fmt --all --check
 cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo package --package sat-crawler --allow-dirty
-cargo package --package sat-cfdi --allow-dirty
+cargo package --package sat-parser --allow-dirty
 cargo package --package sat-mass-download --allow-dirty
 ```

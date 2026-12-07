@@ -1,8 +1,8 @@
-use crate::catalogs::{
+use crate::cfdi::catalogs::{
     CfdiUse, Currency, DocumentType, ExportType, FiscalRegime, InvoicePeriodicity, PaymentForm,
     PaymentMethod, RelationType, TaxFactor, TaxObject, TaxType,
 };
-use crate::complement::Complement;
+use crate::cfdi::complement::Complement;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,7 +59,7 @@ pub struct Invoice {
     #[serde(rename(deserialize = "Impuestos"), default)]
     pub taxes: Option<DocumentTaxes>,
 
-    /// Typed complement — not read from XML directly; populated by `crate::parse()`.
+    /// Typed complement — not read from XML directly; populated by `crate::cfdi::parse()`.
     #[serde(skip_deserializing, default)]
     pub complement: Option<Complement>,
 }
@@ -69,15 +69,15 @@ impl Invoice {
         &self.line_items.items
     }
 
-    pub fn payments(&self) -> Option<&crate::payment::PaymentsComplement> {
+    pub fn payments(&self) -> Option<&crate::cfdi::payment::PaymentsComplement> {
         self.complement.as_ref()?.payments.as_ref()
     }
 
-    pub fn payroll(&self) -> Option<&crate::payroll::PayrollComplement> {
+    pub fn payroll(&self) -> Option<&crate::cfdi::payroll::PayrollComplement> {
         self.complement.as_ref()?.payroll.as_ref()
     }
 
-    pub fn freight_transport(&self) -> Option<&crate::freight::FreightTransportComplement> {
+    pub fn freight_transport(&self) -> Option<&crate::cfdi::freight::FreightTransportComplement> {
         self.complement.as_ref()?.freight_transport.as_ref()
     }
 

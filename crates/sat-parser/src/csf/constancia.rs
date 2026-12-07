@@ -1,9 +1,9 @@
 use super::error::CsfError;
 use super::identifiers::PersonKind;
-use super::layout::{lines_from_pdf, words_in, Glyph, Line, Word};
 use super::models::Identity;
-use super::pdf::identifiers_from_text;
+use super::pdf_identifiers::identifiers_from_text;
 use super::regimen_catalog::regimen_id;
+use crate::pdf::{fold_glyphs, fold_str, lines_from_pdf, words_in, Glyph, Line, Word};
 use chrono::NaiveDate;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -863,27 +863,6 @@ fn centered_bounds(headers: &[(f64, f64)], boundaries: usize, left_edge: f64) ->
 // ---------------------------------------------------------------------------------------------
 // Text helpers
 
-/// Lowercase without Spanish diacritics, one character per input character so indices match.
-fn fold(c: char) -> char {
-    match c {
-        'á' | 'Á' | 'à' | 'À' | 'ä' | 'Ä' => 'a',
-        'é' | 'É' | 'è' | 'È' | 'ë' | 'Ë' => 'e',
-        'í' | 'Í' | 'ì' | 'Ì' | 'ï' | 'Ï' => 'i',
-        'ó' | 'Ó' | 'ò' | 'Ò' | 'ö' | 'Ö' => 'o',
-        'ú' | 'Ú' | 'ù' | 'Ù' | 'ü' | 'Ü' => 'u',
-        'ñ' | 'Ñ' => 'n',
-        c => c.to_lowercase().next().unwrap_or(c),
-    }
-}
-
-fn fold_str(text: &str) -> String {
-    text.chars().map(fold).collect()
-}
-
-fn fold_glyphs(glyphs: &[Glyph]) -> Vec<char> {
-    glyphs.iter().map(|glyph| fold(glyph.c)).collect()
-}
-
 fn find(haystack: &[char], needle: &[char], from: usize) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
         return None;
@@ -927,7 +906,7 @@ fn parse_date(text: &str) -> Option<NaiveDate> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::csf::layout::lines_from_fixture;
+    use crate::pdf::lines_from_fixture;
 
     const FISICA: &str = include_str!("testdata/constancia_fisica.txt");
     const MORAL: &str = include_str!("testdata/constancia_moral.txt");

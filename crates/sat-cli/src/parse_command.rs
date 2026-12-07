@@ -14,7 +14,7 @@ pub enum ParseCommandError {
     Parse {
         path: PathBuf,
         #[source]
-        source: sat_cfdi::CfdiError,
+        source: sat_parser::cfdi::CfdiError,
     },
     #[error("cannot serialize {path}: {source}")]
     Serialize {
@@ -64,7 +64,7 @@ pub fn run(path: &Path, compact: bool) -> Result<(), ParseCommandError> {
     }
 }
 
-/// Prints a CFDI de Retenciones as `sat_cfdi::retention::Retention` JSON and any other XML
+/// Prints a CFDI de Retenciones as `sat_parser::cfdi::retention::Retention` JSON and any other XML
 /// as a CFDI `Invoice`.
 fn print_document(path: &Path, compact: bool) -> Result<(), ParseCommandError> {
     let bytes = fs::read(path).map_err(|source| ParseCommandError::Read {
@@ -75,10 +75,10 @@ fn print_document(path: &Path, compact: bool) -> Result<(), ParseCommandError> {
         path: path.to_path_buf(),
         source,
     };
-    let json = match sat_cfdi::retention::parse_retention(&bytes) {
+    let json = match sat_parser::cfdi::retention::parse_retention(&bytes) {
         Ok(retention) => to_json(&retention, compact),
-        Err(sat_cfdi::CfdiError::NotRetention { .. }) => to_json(
-            &sat_cfdi::parse_bytes(&bytes).map_err(parse_error)?,
+        Err(sat_parser::cfdi::CfdiError::NotRetention { .. }) => to_json(
+            &sat_parser::cfdi::parse_bytes(&bytes).map_err(parse_error)?,
             compact,
         ),
         Err(source) => return Err(parse_error(source)),

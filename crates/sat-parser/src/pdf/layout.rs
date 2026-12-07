@@ -1,9 +1,8 @@
 //! Positioned text of a PDF: the glyphs `pdf-extract` reports, grouped into visual lines that keep
 //! the horizontal extent of every character, so tables can be rebuilt by column.
 
-use super::error::CsfError;
-use pdf_extract::{Document, MediaBox, OutputDev, OutputError, Transform};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use super::open::{with_document, PdfError};
+use pdf_extract::{MediaBox, OutputDev, OutputError, Transform};
 
 /// One character and its horizontal extent, in points from the left edge of the page.
 #[derive(Debug, Clone, PartialEq)]
@@ -64,22 +63,13 @@ pub(crate) fn words_in(glyphs: &[Glyph]) -> Vec<Word> {
 }
 
 /// Reads the text layer of a PDF as positioned lines, ordered by page and then top to bottom.
-pub(crate) fn lines_from_pdf(pdf: &[u8]) -> Result<Vec<Line>, CsfError> {
-    // `pdf-extract` panics on some malformed documents; report those as ordinary errors.
-    let glyphs = catch_unwind(AssertUnwindSafe(|| collect_glyphs(pdf)))
-        .map_err(|_| CsfError::Pdf("the PDF text extractor aborted on this document".to_owned()))?
-        .map_err(|error| CsfError::Pdf(error.to_string()))?;
+pub(crate) fn lines_from_pdf(pdf: &[u8]) -> Result<Vec<Line>, PdfError> {
+    let glyphs = with_document(pdf, |document| {
+        let mut collector = Collector::default();
+        pdf_extract::output_doc(document, &mut collector)?;
+        Ok(collector.glyphs)
+    })?;
     Ok(group_lines(glyphs))
-}
-
-fn collect_glyphs(pdf: &[u8]) -> Result<Vec<RawGlyph>, OutputError> {
-    let mut document = Document::load_mem(pdf)?;
-    if document.is_encrypted() {
-        document.decrypt("")?;
-    }
-    let mut collector = Collector::default();
-    pdf_extract::output_doc(&document, &mut collector)?;
-    Ok(collector.glyphs)
 }
 
 /// A glyph as drawn: `text` is what the font decodes it to (usually one character).
@@ -284,7 +274,7 @@ mod tests {
     fn non_pdf_bytes_are_an_error_not_a_panic() {
         assert!(matches!(
             lines_from_pdf(b"this is not a pdf"),
-            Err(CsfError::Pdf(_))
+            Err(PdfError::Unreadable(_))
         ));
     }
 }

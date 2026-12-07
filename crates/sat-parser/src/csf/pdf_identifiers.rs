@@ -1,6 +1,6 @@
 use super::error::CsfError;
 use super::identifiers::{validate_id_cif, Rfc};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use crate::pdf::text_from_pdf;
 
 /// RFC and idCIF printed on a Constancia de Situación Fiscal PDF.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,11 +13,7 @@ pub struct CsfIdentifiers {
 ///
 /// The text layer is extracted in-process; no external `pdftotext` is needed.
 pub fn identifiers_from_pdf(pdf: &[u8]) -> Result<CsfIdentifiers, CsfError> {
-    // `pdf-extract` panics on some malformed documents; report those as ordinary errors.
-    let text = catch_unwind(AssertUnwindSafe(|| pdf_extract::extract_text_from_mem(pdf)))
-        .map_err(|_| CsfError::Pdf("the PDF text extractor aborted on this document".to_owned()))?
-        .map_err(|error| CsfError::Pdf(error.to_string()))?;
-    identifiers_from_text(&text)
+    identifiers_from_text(&text_from_pdf(pdf)?)
 }
 
 pub(crate) fn identifiers_from_text(text: &str) -> Result<CsfIdentifiers, CsfError> {

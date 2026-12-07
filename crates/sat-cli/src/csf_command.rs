@@ -1,5 +1,6 @@
 use crate::args::{CsfCommands, CsfParsePdfArgs, CsfScrapeArgs};
-use sat_crawler::csf::{parse_constancia, Constancia, CsfClient, CsfError, Taxpayer};
+use sat_crawler::csf::{CsfClient, CsfClientError};
+use sat_parser::csf::{parse_constancia, Constancia, CsfError, Taxpayer};
 use serde::Serialize;
 use std::error::Error;
 use std::fs;
@@ -14,7 +15,9 @@ pub enum CsfCommandError {
         source: std::io::Error,
     },
     #[error(transparent)]
-    Csf(#[from] CsfError),
+    Document(#[from] CsfError),
+    #[error(transparent)]
+    Client(#[from] CsfClientError),
 }
 
 pub async fn run(subcommand: CsfCommands) -> Result<(), Box<dyn Error>> {
@@ -130,7 +133,9 @@ mod tests {
         let args = parse(&["--pdf", not_pdf.to_str().unwrap()]).unwrap();
         assert!(matches!(
             scrape(&client, &args).await,
-            Err(CsfCommandError::Csf(CsfError::Pdf(_)))
+            Err(CsfCommandError::Client(CsfClientError::Document(
+                CsfError::Pdf(_)
+            )))
         ));
         assert!(server.received_requests().await.unwrap().is_empty());
     }
@@ -152,7 +157,7 @@ mod tests {
         fs::write(&not_pdf, b"plain text").unwrap();
         assert!(matches!(
             parse_pdf(&args(&not_pdf)),
-            Err(CsfCommandError::Csf(CsfError::Pdf(_)))
+            Err(CsfCommandError::Document(CsfError::Pdf(_)))
         ));
     }
 }

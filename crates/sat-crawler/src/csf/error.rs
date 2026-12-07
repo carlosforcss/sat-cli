@@ -1,11 +1,9 @@
+use sat_parser::csf::CsfError;
 use thiserror::Error;
 
+/// Why [`CsfClient`](super::CsfClient) or [`parse_page`](super::parse_page) failed.
 #[derive(Debug, Error)]
-pub enum CsfError {
-    #[error("invalid RFC {0:?}: expected 12 (moral) or 13 (física) characters in SAT format")]
-    InvalidRfc(String),
-    #[error("invalid idCIF {0:?}: expected a non-empty ASCII alphanumeric value")]
-    InvalidIdCif(String),
+pub enum CsfClientError {
     #[error("invalid endpoint URL {0:?}")]
     InvalidEndpoint(String),
     #[error("cannot build the HTTP client: {0}")]
@@ -18,12 +16,7 @@ pub enum CsfError {
     NotFound(String),
     #[error("SAT QR validator returned a page without fiscal data")]
     UnrecognizedPage,
-    #[error("cannot read the PDF: {0}")]
-    Pdf(String),
-    #[error("the PDF contains no text")]
-    EmptyPdf,
-    #[error("the PDF has no RFC line")]
-    RfcNotInPdf,
-    #[error("the PDF has no idCIF line")]
-    IdCifNotInPdf,
+    /// An invalid RFC or idCIF, or an unreadable CSF PDF.
+    #[error(transparent)]
+    Document(#[from] CsfError),
 }

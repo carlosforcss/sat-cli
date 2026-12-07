@@ -1,6 +1,6 @@
 # sat-cli
 
-Command-line application built on the reusable `sat-crawler`, `sat-cfdi`, and `sat-mass-download` crates.
+Command-line application built on the reusable `sat-crawler`, `sat-parser`, and `sat-mass-download` crates.
 
 Descarga Masiva is exposed as explicit `request`, `list`, `status`, and `download` stages:
 

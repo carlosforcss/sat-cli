@@ -1,7 +1,7 @@
-use crate::error::CfdiError;
-use crate::freight::FreightTransportComplement;
-use crate::payment::PaymentsComplement;
-use crate::payroll::PayrollComplement;
+use crate::cfdi::error::CfdiError;
+use crate::cfdi::freight::FreightTransportComplement;
+use crate::cfdi::payment::PaymentsComplement;
+use crate::cfdi::payroll::PayrollComplement;
 use quick_xml::name::ResolveResult;
 use serde::{Deserialize, Serialize};
 

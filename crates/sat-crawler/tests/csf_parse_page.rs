@@ -2,7 +2,8 @@
 //! fixtures come from `phpcfdi/csf-scraper` (MIT, see `fixtures/csf/LICENSE-phpcfdi-csf-scraper`).
 
 use chrono::NaiveDate;
-use sat_crawler::csf::{parse_page, CsfError, Identity, Rfc};
+use sat_crawler::csf::{parse_page, CsfClientError};
+use sat_parser::csf::{Identity, Rfc};
 use serde_json::json;
 
 fn date(value: &str) -> Option<NaiveDate> {
@@ -151,7 +152,7 @@ fn unknown_labels_are_kept_instead_of_dropped() {
 fn sat_not_found_page_is_a_typed_error() {
     let rfc = Rfc::parse("COSC8001137NA").unwrap();
     let error = parse_page(include_str!("fixtures/csf/error.html"), &rfc, CIF).unwrap_err();
-    let CsfError::NotFound(message) = error else {
+    let CsfClientError::NotFound(message) = error else {
         panic!("expected NotFound, got {error:?}");
     };
     assert!(message.contains("No se encontró información"), "{message}");
@@ -162,7 +163,7 @@ fn sat_not_found_page_is_a_typed_error() {
         <span class="ui-messages-info-summary"></span>
         <span class="ui-messages-info-detail">Al RFC: COSC8001137NA no se le ha emitido su Cédula de identificación fiscal</span>
         </li></ul></div></div>"#;
-    let CsfError::NotFound(message) = parse_page(live, &rfc, CIF).unwrap_err() else {
+    let CsfClientError::NotFound(message) = parse_page(live, &rfc, CIF).unwrap_err() else {
         panic!("expected NotFound");
     };
     assert!(message.starts_with("Al RFC: COSC8001137NA"), "{message}");
@@ -174,7 +175,7 @@ fn page_without_fiscal_data_is_rejected() {
     for html in ["", "<html><body><h1>Service unavailable</h1></body></html>"] {
         assert!(matches!(
             parse_page(html, &rfc, CIF),
-            Err(CsfError::UnrecognizedPage)
+            Err(CsfClientError::UnrecognizedPage)
         ));
     }
 }

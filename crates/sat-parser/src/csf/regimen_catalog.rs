@@ -39,7 +39,7 @@ const CATALOG: &[(&str, &str)] = &[
 ];
 
 /// Returns the catalog id for a regime as SAT prints it, e.g. `Régimen de Incorporación Fiscal`.
-pub(crate) fn regimen_id(regimen: &str) -> Option<String> {
+pub fn regimen_id(regimen: &str) -> Option<String> {
     let text = catalog_text(regimen).to_uppercase();
     CATALOG
         .iter()

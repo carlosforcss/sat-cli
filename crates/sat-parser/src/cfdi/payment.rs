@@ -1,4 +1,4 @@
-use crate::catalogs::{Currency, PaymentForm, TaxFactor, TaxObject, TaxType};
+use crate::cfdi::catalogs::{Currency, PaymentForm, TaxFactor, TaxObject, TaxType};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

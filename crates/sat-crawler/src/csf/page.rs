@@ -1,8 +1,6 @@
-use super::error::CsfError;
-use super::identifiers::{PersonKind, Rfc};
-use super::models::{Identity, Regimen, Taxpayer};
-use super::regimen_catalog::regimen_id;
+use super::error::CsfClientError;
 use chrono::NaiveDate;
+use sat_parser::csf::{regimen_id, Identity, PersonKind, Regimen, Rfc, Taxpayer};
 use scraper::{ElementRef, Html, Selector};
 use std::collections::BTreeMap;
 
@@ -11,10 +9,10 @@ use std::collections::BTreeMap;
 /// SAT renders every datum as a two-cell grid row: a bold label cell and a value cell. Rows are
 /// matched by label, not by position, so SAT adding, removing, or reordering rows only affects the
 /// affected fields. Labels this crate does not know land in [`Taxpayer::extra_data`].
-pub fn parse_page(html: &str, rfc: &Rfc, id_cif: &str) -> Result<Taxpayer, CsfError> {
+pub fn parse_page(html: &str, rfc: &Rfc, id_cif: &str) -> Result<Taxpayer, CsfClientError> {
     let document = Html::parse_document(html);
     if let Some(message) = not_found_message(&document) {
-        return Err(CsfError::NotFound(message));
+        return Err(CsfClientError::NotFound(message));
     }
 
     let rows = labeled_rows(&document);
@@ -50,7 +48,7 @@ pub fn parse_page(html: &str, rfc: &Rfc, id_cif: &str) -> Result<Taxpayer, CsfEr
     }
 
     if !recognized {
-        return Err(CsfError::UnrecognizedPage);
+        return Err(CsfClientError::UnrecognizedPage);
     }
 
     let identity = match rfc.kind() {

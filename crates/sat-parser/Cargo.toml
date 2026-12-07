@@ -1,17 +1,18 @@
 [package]
-name = "sat-cfdi"
+name = "sat-parser"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Typed parser for Mexican SAT CFDI XML documents and complements"
+description = "Parsers for SAT documents: CFDI/retention XML, CSF and declaration PDFs"
 readme = "README.md"
 include = ["src/**", "README.md"]
-keywords = ["sat", "cfdi", "xml", "mexico", "tax"]
+keywords = ["sat", "cfdi", "xml", "pdf", "mexico"]
 categories = ["parser-implementations", "data-structures"]
 
 [dependencies]
 chrono = { workspace = true, features = ["serde"] }
+pdf-extract = "0.9"
 quick-xml = { version = "0.37", features = ["serialize"] }
 serde.workspace = true
 thiserror.workspace = true

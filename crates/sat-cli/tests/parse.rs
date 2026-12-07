@@ -2,7 +2,7 @@ use assert_cmd::Command;
 use std::path::{Path, PathBuf};
 
 fn retention_fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../sat-cfdi/tests/fixtures/retentions")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../sat-parser/tests/fixtures/retentions")
 }
 
 fn sat_cli() -> Command {
