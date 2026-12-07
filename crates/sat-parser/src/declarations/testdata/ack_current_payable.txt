@@ -1,0 +1,67 @@
+# Current provisional acuse, complementaria, three concepts (one with subsidio), capture line.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 33 8 | 262:ACUSE DE RECIBO
+1 42 8 | 158:DECLARACIÓN PROVISIONAL O DEFINITIVA DE IMPUESTOS FEDERALES
+1 78 8 | 36:RFC: | 181:XAXX010101000 | 530:Hoja 1 de 3
+1 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+1 121 8 | 36:Tipo de declaración: | 181:Complementaria | 327:Tipo de Complementaria: | 448:Modificación de Obligaciones
+1 136 8 | 36:Periodicidad: | 181:Mensual | 327:Período de la declaración: | 448:Abril
+1 151 8 | 36:Ejercicio: | 181:2025 | 327:Fecha y hora de presentación: | 448:23/05/2025 14:52
+1 166 8 | 36:Medio de presentación: | 181:Internet | 327:Vencimiento Obligación: | 448:20/05/2025
+1 181 8 | 36:Versión: | 181:16 | 327:Número de operación: | 448:250999000111
+1 239 8 | 36:Impuestos que declara:
+1 261 8 | 36:Concepto de pago 1: | 241:ISR personas físicas. Actividad empresarial y profesional
+1 275 8 | 36:A cargo: | 300:1,000
+1 291 8 | 36:Recargos: | 300:20
+1 307 8 | 36:Cantidad a cargo: | 300:1,020
+1 323 8 | 36:Cantidad a pagar: | 300:1,020
+1 343 8 | 36:Concepto de pago 2: | 241:ISR retenciones por salarios
+1 357 8 | 36:A cargo: | 300:50
+1 373 8 | 36:Subsidio para el empleo: | 300:(10)
+1 389 8 | 36:Cantidad a cargo: | 300:40
+1 405 8 | 36:Cantidad a pagar: | 300:40
+1 425 8 | 36:Concepto de pago 4: | 241:Impuesto al Valor Agregado. Personas físicas
+1 439 8 | 36:A cargo: | 300:2,000
+1 455 8 | 36:Recargos: | 300:30
+1 471 8 | 36:Cantidad a cargo: | 300:2,030
+1 487 8 | 36:Cantidad a pagar: | 300:2,030
+1 683 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+1 693 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+1 698 8 | 36:Sello digital :
+1 703 8 | 121:c2hvcnQtbGFzdC1saW5lLw==
+2 33 8 | 262:ACUSE DE RECIBO
+2 42 8 | 158:DECLARACIÓN PROVISIONAL O DEFINITIVA DE IMPUESTOS FEDERALES
+2 78 8 | 36:RFC: | 181:XAXX010101000 | 530:Hoja 2 de 3
+2 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+2 121 8 | 36:Tipo de declaración: | 181:Complementaria | 327:Tipo de Complementaria: | 448:Modificación de Obligaciones
+2 136 8 | 36:Periodicidad: | 181:Mensual | 327:Período de la declaración: | 448:Abril
+2 151 8 | 36:Ejercicio: | 181:2025 | 327:Fecha y hora de presentación: | 448:23/05/2025 14:52
+2 166 8 | 36:Medio de presentación: | 181:Internet | 327:Vencimiento Obligación: | 448:20/05/2025
+2 181 8 | 36:Versión: | 181:16 | 327:Número de operación: | 448:250999000111
+2 243 8 | 36:Es responsabilidad del contribuyente verificar la información de los importes de las facturas.
+2 413 8 | 209:SECCIÓN LÍNEA DE CAPTURA
+2 431 8 | 51:El importe a cargo determinado en esta declaración, deberá ser pagado en las instituciones de crédito
+2 442 8 | 51:autorizadas, utilizando para tal efecto la línea de captura que se indica.
+2 466 8 | 51:Línea de | 333:Importe total
+2 473 8 | 127:0425 3XYZ 4500 4627 1220 | 409:$3,090
+2 479 8 | 51:Captura: | 333:a pagar:
+2 503 8 | 51:Vigente hasta: | 127:09/06/2025
+2 683 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+2 693 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+2 698 8 | 36:Sello digital :
+2 703 8 | 121:c2hvcnQtbGFzdC1saW5lLw==
+3 33 8 | 262:ACUSE DE RECIBO
+3 42 8 | 158:DECLARACIÓN PROVISIONAL O DEFINITIVA DE IMPUESTOS FEDERALES
+3 78 8 | 36:RFC: | 181:XAXX010101000 | 530:Hoja 3 de 3
+3 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+3 121 8 | 36:Tipo de declaración: | 181:Complementaria | 327:Tipo de Complementaria: | 448:Modificación de Obligaciones
+3 136 8 | 36:Periodicidad: | 181:Mensual | 327:Período de la declaración: | 448:Abril
+3 151 8 | 36:Ejercicio: | 181:2025 | 327:Fecha y hora de presentación: | 448:23/05/2025 14:52
+3 166 8 | 36:Medio de presentación: | 181:Internet | 327:Vencimiento Obligación: | 448:20/05/2025
+3 181 8 | 36:Versión: | 181:16 | 327:Número de operación: | 448:250999000111
+3 237 8 | 36:Si deseas efectuar el pago por internet, selecciona el Banco Autorizado del cual eres cliente.
+3 683 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+3 693 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+3 698 8 | 36:Sello digital :
+3 703 8 | 121:c2hvcnQtbGFzdC1saW5lLw==

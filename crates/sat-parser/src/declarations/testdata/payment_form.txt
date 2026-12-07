@@ -1,0 +1,22 @@
+# Annual installment payment form: one installment row, totals, capture line; no operation number of its own.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 37 7 | 198:FORMATO PARA PAGO DE CONTRIBUCIONES FEDERALES
+1 91 8 | 36:ADR: | 109:Ciudad Ejemplo "1" | 327:Número de Documento: | 448:562500000000001
+1 106 8 | 36:RFC: | 109:XAXX010101000 | 327:Fecha y hora de emisión: | 448:29/04/2025 09:42
+1 121 8 | 36:NOMBRE: | 109:JUAN PEREZ LOPEZ
+1 195 10 | 165:Resolución(es) e importe(s) considerado(s) para el pago
+1 213 8 | 132:Número de resolución o referencia | 305:Importe actualizado * | 448:Importe a pagar
+1 228 8 | 120:Documento: | 185:250999000444 | 250:Parcialidad: | 310:2/3 | 345:$4,204 | 434:$2,102
+1 242 8 | 184:Totales | 333:$4,204 | 434:$2,102
+1 259 6 | 101:*El (los) importe (s) se encuentra (n) actualizado(s) al : 02/06/2025
+1 275 10 | 264:Observaciones:
+1 487 12 | 209:SECCIÓN LÍNEA DE CAPTURA
+1 540 11 | 51:Línea de | 333:Importe total
+1 553 11 | 51:Captura: | 127:04250HCT985646209238 | 333:a pagar: | 409:$2,102
+1 577 10 | 51:Vigente hasta: | 127:02/06/2025
+2 37 7 | 198:FORMATO PARA PAGO DE CONTRIBUCIONES FEDERALES
+2 91 8 | 36:ADR: | 109:Ciudad Ejemplo "1" | 327:Número de Documento: | 448:562500000000001
+2 106 8 | 36:RFC: | 109:XAXX010101000 | 327:Fecha y hora de emisión: | 448:29/04/2025 09:42
+2 121 8 | 36:NOMBRE: | 109:JUAN PEREZ LOPEZ
+2 194 8 | 36:Si deseas efectuar el pago por internet, selecciona el Banco Autorizado del cual eres cliente.

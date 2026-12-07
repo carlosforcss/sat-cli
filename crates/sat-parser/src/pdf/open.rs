@@ -59,11 +59,21 @@ pub(crate) fn text_from_pdf(pdf: &[u8]) -> Result<String, PdfError> {
 /// A one-page PDF drawing `text` at the left of the page, for tests.
 #[cfg(test)]
 pub(crate) fn minimal_pdf(text: &str) -> Vec<u8> {
-    let stream = format!("BT /F1 12 Tf 10 100 Td ({text}) Tj ET");
+    minimal_pdf_rows(&[(100.0, text)])
+}
+
+/// A one-page PDF (600 x 200 points, Helvetica 10) drawing each `(y, text)` row at the left of
+/// the page, `y` in points from the bottom, for tests. `text` must be ASCII without parentheses.
+#[cfg(test)]
+pub(crate) fn minimal_pdf_rows(rows: &[(f64, &str)]) -> Vec<u8> {
+    let stream: String = rows
+        .iter()
+        .map(|(y, text)| format!("BT /F1 10 Tf 10 {y} Td ({text}) Tj ET\n"))
+        .collect();
     let objects = [
         "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
         "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_owned(),
-        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R\
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 200]/Contents 4 0 R\
          /Resources<</Font<</F1 5 0 R>>>>>>"
             .to_owned(),
         format!("<</Length {}>>\nstream\n{stream}\nendstream", stream.len()),

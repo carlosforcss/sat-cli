@@ -1,0 +1,19 @@
+# Legacy provisional declaration: identification grid, wrapped labels with values on the middle line.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 43 8 | 151:DECLARACIÓN PROVISIONAL O DEFINITIVA DE IMPUESTOS FEDERALES
+1 81 8 | 247:DATOS DE IDENTIFICACIÓN
+1 102 8 | 51:RFC | 171:XAXX010101000 | 341:CURP | 461:XAXX010101HDFXXX00
+1 117 8 | 51:APELLIDO PATERNO | 171:PEREZ
+1 132 8 | 51:APELLIDO MATERNO | 171:LOPEZ
+1 147 8 | 51:NOMBRE(S) | 171:JUAN
+1 167 8 | 262:DATOS GENERALES
+1 188 8 | 52:TIPO DE DECLARACIÓN | 172:Complementaria de Obligación no presentada
+1 203 8 | 52:EJERCICIO | 172:2024 | 339:PERIODO | 458:Diciembre
+1 217 8 | 52:FECHA Y HORA DE | 339:NÚMERO DE
+1 221 8 | 172:30/01/2025 22:43 | 459:619000111
+1 224 8 | 52:PRESENTACIÓN | 339:OPERACIÓN
+1 243 8 | 197:DETERMINACIÓN DEL IMPUESTO SOBRE LA RENTA
+1 328 8 | 210:INGRESOS DEL PERIODO | 392:724,821
+1 596 8 | 210:ISR A CARGO | 411:0
+1 777 8 | 505:Declaraciones::Página 1 de 1

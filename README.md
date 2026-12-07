@@ -174,6 +174,16 @@ sat-cli csf parse-pdf csf.pdf --compact
 
 Reads the CSF PDF itself, offline, and prints JSON with everything it states: identity (persona física or moral), padrón status, address, place and date of issue, and the economic activities, regimes (with `c_RegimenFiscal` codes) and fiscal obligations (with their due-date text) tables, including end dates. The QR validator used by `csf scrape` has no activities or obligations. The command fails only when the file is not a CSF (no RFC or idCIF); anything it could not read cleanly is listed in `warnings`.
 
+### Parse declaration PDFs
+
+```bash
+sat-cli declarations parse acuse.pdf
+sat-cli declarations parse acuse.pdf --compact
+sat-cli declarations parse ~/sat-cli/documents/<RFC>/declarations/provisional/2025
+```
+
+Reads declarations, acuses de recibo, "información registrada de pagos" records and annual payment forms offline and prints `{"file": …, "result": …}` JSON (`result` is `sat_parser::declarations::ParsedDeclaration`; see [`crates/sat-parser/docs/declarations.md`](crates/sat-parser/docs/declarations.md)). Given a directory it parses its `*.pdf` files in path order, one compact JSON line each. A file that cannot be read, is not a recognized declaration document or has no operation number prints `{"file": …, "error": …}` on stderr and makes the exit status non-zero; the rest are still parsed. Anything else unexpected is a `warnings` entry in the result. PDFs followed by an HTML page, as the legacy application serves them, are accepted. Output contains the taxpayer's data, so handle it accordingly.
+
 ### Parse CFDI and CFDI de Retenciones XML
 
 ```bash

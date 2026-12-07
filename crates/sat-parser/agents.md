@@ -1,6 +1,6 @@
 # sat-parser
 
-One pure crate for all SAT document parsing: `cfdi/` (XML), `csf/` (Constancia PDF and taxpayer types), `pdf/` (shared PDF layer: open/truncate at last `%%EOF`/decrypt/`catch_unwind`, positioned lines and words, `fold_str`). No network, async, or filesystem access; network code stays in `sat-crawler`. Everything below describes `cfdi/` (paths relative to `src/cfdi/`).
+One pure crate for all SAT document parsing: `cfdi/` (XML), `csf/` (Constancia PDF and taxpayer types), `declarations/` (declaration, acuse, payment and payment-form PDFs), `pdf/` (shared PDF layer: open/truncate at last `%%EOF`/decrypt/`catch_unwind`, positioned lines and words, `fold_str`). No network, async, or filesystem access; network code stays in `sat-crawler`. Everything below describes `cfdi/` (paths relative to `src/cfdi/`).
 
 Typed parser for Mexican SAT CFDI XML. Supports CFDI 3.3/4.0 and typed Pagos 2.0, Nómina 1.2, Carta Porte 3.1, and Timbre Fiscal Digital data, plus CFDI de Retenciones e Información de Pagos 1.0/2.0 (`retention` module).
 
@@ -62,6 +62,10 @@ Serde field names are the external JSON contract. Rename them only as an intenti
 | `pdf/text.rs` | `fold`/`fold_str`/`fold_glyphs` accent and case folding |
 | `csf/constancia.rs` | Offline CSF PDF parser over positioned text; fixtures in `csf/testdata/` |
 | `csf/identifiers.rs`, `csf/pdf_identifiers.rs` | `Rfc`, `PersonKind`, idCIF validation; RFC/idCIF reader |
+| `declarations/mod.rs`, `model.rs`, `error.rs` | `parse_declaration`, `PARSER_VERSION`, the output model (serde is the JSON contract), `DeclarationError`; `tests.rs` + `testdata/` hold synthetic positioned-line fixtures (invented values) |
+| `declarations/detect.rs`, `doc.rs`, `header.rs`, `form.rs` | Kind detection from page-1 title lines; header/body split per page; header label scanner (also legacy declaration grid); money/date parsing and the generic label/value + table reader |
+| `declarations/concepts.rs`, `capture.rs`, `acknowledgement.rs`, `payment.rs`, `payment_form.rs` | Fully read documents: concept blocks, capture line and seal, acuse, payment record with bank block, annual installment form |
+| `declarations/provisional.rs`, `annual.rs`, `diot.rs` | Generic first-version declaration bodies (to be refined with typed readers without changing the model) |
 | `csf/models.rs`, `csf/regimen_catalog.rs`, `csf/error.rs` | `Taxpayer`/`Identity`/`Regimen`, `c_RegimenFiscal` catalog, `CsfError` |
 
 ## Verification

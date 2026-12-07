@@ -1,6 +1,6 @@
 # sat-parser
 
-Parsers for SAT documents, in one pure crate (no network, no async, nothing written to disk): CFDI and CFDI de Retenciones XML (`cfdi`), Constancia de Situación Fiscal PDFs (`csf`), and the shared PDF layer they build on (`pdf`). The `cfdi` module supports CFDI 3.3/4.0 and typed data for Pagos 2.0, Nómina 1.2, Carta Porte 3.1, and Timbre Fiscal Digital complements.
+Parsers for SAT documents, in one pure crate (no network, no async, nothing written to disk): CFDI and CFDI de Retenciones XML (`cfdi`), Constancia de Situación Fiscal PDFs (`csf`), SAT declaration PDFs (`declarations`), and the shared PDF layer they build on (`pdf`). The `cfdi` module supports CFDI 3.3/4.0 and typed data for Pagos 2.0, Nómina 1.2, Carta Porte 3.1, and Timbre Fiscal Digital complements.
 
 ## Installation
 
@@ -96,6 +96,31 @@ Complements (Dividendos, Intereses, Pagosaextranjeros, ServiciosPlataformasTecno
 let constancia = sat_parser::csf::parse_constancia(&std::fs::read("csf.pdf")?)?;
 for obligacion in &constancia.obligaciones {
     println!("{} — {}", obligacion.descripcion, obligacion.vencimiento);
+}
+# Ok(())
+# }
+```
+
+## Declarations (`sat_parser::declarations`)
+
+`declarations::parse_declaration(bytes)` reads a SAT declaration PDF — a declaration, acuse de recibo, "información registrada de pagos" record or annual installment payment form; provisional, annual or DIOT; current or legacy renderer — into a `ParsedDeclaration`. Acuses, payment records and payment forms are read completely (header, concepts, capture line, bank payment, installments, digital seal); declaration bodies are read generically as verbatim label/value rows and raw tables. Parsing is partial: only an unreadable PDF, an unrecognized document type or a missing operation number is a `DeclarationError`; everything else unexpected is a `warnings` entry (never quoting the document). Money is `i64` centavos; dates are Mexico local time. Bump `PARSER_VERSION` with every change to the output shape or semantics. The output model is described in [`docs/declarations.md`](docs/declarations.md).
+
+```rust,no_run
+use sat_parser::declarations::{parse_declaration, Body};
+
+# fn example() -> Result<(), Box<dyn std::error::Error>> {
+let parsed = parse_declaration(&std::fs::read("acuse.pdf")?)?;
+println!("{} {:?}", parsed.header.operation_number, parsed.document);
+if let Body::Acknowledgement { concepts, capture_line, .. } = &parsed.body {
+    for concept in concepts {
+        println!("{} {:?}", concept.name, concept.cantidad_a_pagar);
+    }
+    if let Some(line) = capture_line {
+        println!("{} {:?}", line.value, line.total_to_pay);
+    }
+}
+for warning in &parsed.warnings {
+    eprintln!("{warning}");
 }
 # Ok(())
 # }

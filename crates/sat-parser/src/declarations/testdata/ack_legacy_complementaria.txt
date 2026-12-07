@@ -1,0 +1,43 @@
+# Legacy provisional acuse, complementaria: concept names above/beside the label, notes, an a-favor-only concept, capture line.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 50 8 | 262:ACUSE DE RECIBO
+1 59 8 | 158:DECLARACIÓN PROVISIONAL O DEFINITIVA DE IMPUESTOS FEDERALES
+1 113 8 | 36:RFC: | 186:XAXX010101000 | 523:Hoja 1 de 2
+1 128 8 | 36:Nombre: | 186:PEREZ LOPEZ JUAN
+1 156 8 | 36:Tipo de declaración: | 186:Complementaria
+1 171 8 | 36:Tipo de periodicidad: | 186:Mensual
+1 186 8 | 36:Período de la declaración: | 186:Abril | 336:Ejercicio: | 487:2022
+1 201 8 | 36:Fecha y hora de presentación: | 186:03/06/2022 17:35 | 336:Medio de presentación: | 487:Internet
+1 216 8 | 36:Número de operación: | 186:481000111
+1 243 8 | 36:Impuestos que declara:
+1 258 8 | 238:ISR PERSONAS FÍSICAS, ACTIVIDAD EMPRESARIAL Y PROFESIONAL
+1 262 8 | 36:Concepto de pago 1:
+1 267 8 | 238:(Complementaria de Modificación de Obligaciones)
+1 282 8 | 36:Impuesto a cargo: | 285:1,000
+1 297 8 | 36:Parte actualizada: | 305:0
+1 312 8 | 36:Recargos: | 296:10
+1 327 8 | 36:Cantidad a cargo: | 285:1,010
+1 342 8 | 36:Cantidad a pagar: | 285:1,010
+1 363 8 | 36:Concepto de pago 2: | 238:IMPUESTO AL VALOR AGREGADO (Complementaria de Modificación de Obligaciones)
+1 378 8 | 36:Impuesto a favor: | 290:700
+1 698 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+1 702 8 | 36:Sello Digital :
+1 707 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=c2hvcnQtbGFzdC1saW5lLw==
+2 50 8 | 262:ACUSE DE RECIBO
+2 59 8 | 158:DECLARACIÓN PROVISIONAL O DEFINITIVA DE IMPUESTOS FEDERALES
+2 113 8 | 36:RFC: | 186:XAXX010101000 | 523:Hoja 2 de 2
+2 128 8 | 36:Nombre: | 186:PEREZ LOPEZ JUAN
+2 156 8 | 36:Tipo de declaración: | 186:Complementaria
+2 171 8 | 36:Tipo de periodicidad: | 186:Mensual
+2 186 8 | 36:Período de la declaración: | 186:Abril | 336:Ejercicio: | 487:2022
+2 201 8 | 36:Fecha y hora de presentación: | 186:03/06/2022 17:35 | 336:Medio de presentación: | 487:Internet
+2 216 8 | 36:Número de operación: | 186:481000111
+2 343 8 | 209:SECCIÓN LÍNEA DE CAPTURA
+2 397 8 | 51:Línea de | 325:Importe total
+2 404 8 | 127:0422 2JNP 6500 3522 4210 | 402:$1,010
+2 409 8 | 51:Captura: | 325:a pagar:
+2 433 8 | 51:Vigente hasta: | 127:20/06/2022
+2 698 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+2 702 8 | 36:Sello Digital :
+2 707 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=c2hvcnQtbGFzdC1saW5lLw==

@@ -27,6 +27,11 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: CsfCommands,
     },
+    /// Read SAT declaration PDFs (declarations, acuses de recibo, payment records) offline.
+    Declarations {
+        #[command(subcommand)]
+        subcommand: DeclarationsCommands,
+    },
     /// Parse a CFDI or CFDI de Retenciones XML file, or all XML files in a directory, and
     /// output JSON. The document kind is detected from the root element.
     Parse {
@@ -176,6 +181,24 @@ pub enum CsfCommands {
     /// Read everything a CSF PDF states (identity, address, activities, regimes, obligations)
     /// as JSON, offline.
     ParsePdf(CsfParsePdfArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DeclarationsParseArgs {
+    /// Path to a declaration PDF or a directory containing .pdf files.
+    pub path: String,
+    /// Output compact JSON instead of pretty JSON (directories always print one compact JSON
+    /// line per file).
+    #[arg(long)]
+    pub compact: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DeclarationsCommands {
+    /// Parse a declaration, acuse de recibo, payment record or payment form PDF (or every PDF in
+    /// a directory) into JSON: `{"file": …, "result": …}` on stdout; failures as
+    /// `{"file": …, "error": …}` on stderr, with a non-zero exit status.
+    Parse(DeclarationsParseArgs),
 }
 
 #[derive(Parser)]

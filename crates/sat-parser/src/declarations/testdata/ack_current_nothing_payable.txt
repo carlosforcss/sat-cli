@@ -1,0 +1,25 @@
+# Current provisional acuse, normal, nothing payable: no capture line.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 33 8 | 262:ACUSE DE RECIBO
+1 42 8 | 158:DECLARACIÓN PROVISIONAL O DEFINITIVA DE IMPUESTOS FEDERALES
+1 78 8 | 36:RFC: | 181:XAXX010101000 | 530:Hoja 1 de 1
+1 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+1 121 8 | 36:Tipo de declaración: | 181:Normal
+1 136 8 | 36:Periodicidad: | 181:Mensual | 327:Período de la declaración: | 448:Abril
+1 151 8 | 36:Ejercicio: | 181:2025 | 327:Fecha y hora de presentación: | 448:23/05/2025 14:52
+1 166 8 | 36:Medio de presentación: | 181:Internet | 327:Vencimiento Obligación: | 448:20/05/2025
+1 181 8 | 36:Versión: | 181:16 | 327:Número de operación: | 448:250999000222
+1 239 8 | 36:Impuestos que declara:
+1 261 8 | 36:Concepto de pago 1: | 241:ISR retenciones por salarios
+1 275 8 | 36:A cargo: | 300:0
+1 291 8 | 36:Cantidad a cargo: | 300:0
+1 307 8 | 36:Cantidad a pagar: | 300:0
+1 327 8 | 36:Concepto de pago 2: | 241:Impuesto al Valor Agregado. Personas físicas
+1 341 8 | 36:A favor: | 300:500
+1 357 8 | 36:Cantidad a cargo: | 300:0
+1 373 8 | 36:Cantidad a pagar: | 300:0
+1 683 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+1 693 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+1 698 8 | 36:Sello digital :
+1 703 8 | 121:c2hvcnQtbGFzdC1saW5lLw==

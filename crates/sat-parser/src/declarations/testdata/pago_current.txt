@@ -1,0 +1,66 @@
+# Current provisional payment record: capture line on page 1, validity on page 2, bank block on page 3.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 36 8 | 156:INFORMACIÓN REGISTRADA DE PAGOS DE CONTRIBUCIONES FEDERALES
+1 78 8 | 36:RFC: | 181:XAXX010101000 | 530:Hoja 1 de 3
+1 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+1 121 8 | 36:Tipo de declaración: | 181:Normal
+1 136 8 | 36:Periodicidad: | 181:Mensual | 327:Período de la declaración: | 448:Abril
+1 151 8 | 36:Ejercicio: | 181:2025 | 327:Fecha y hora de presentación: | 448:23/05/2025 14:52
+1 166 8 | 36:Medio de presentación: | 181:Internet | 327:Vencimiento Obligación: | 448:20/05/2025
+1 181 8 | 36:Versión: | 181:16 | 327:Número de operación: | 448:250999000333
+1 199 8 | 36:Fecha y Hora de emisión: | 181:02/12/2026 - 23:13
+1 238 8 | 36:Impuestos que declara:
+1 249 8 | 36:Concepto de pago 1: | 241:ISR personas físicas. Actividad empresarial y profesional
+1 260 8 | 36:A cargo: | 555:800
+1 271 8 | 36:Recargos: | 555:12
+1 282 8 | 36:Cantidad a cargo: | 555:812
+1 293 8 | 36:Cantidad a pagar: | 555:812
+1 304 8 | 36:Concepto de pago 3: | 241:Impuesto al Valor Agregado. Personas físicas
+1 315 8 | 36:A cargo: | 555:400
+1 326 8 | 36:Cantidad a cargo: | 555:400
+1 337 8 | 36:Cantidad a pagar: | 555:400
+1 511 8 | 214:SECCIÓN LÍNEA DE CAPTURA
+1 568 8 | 51:Línea de | 127:0425 4ABC 1100 2233 4455 | 333:Importe total | 409:$1,212
+1 676 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+1 684 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+1 692 8 | 36:Sello digital : | 121:c2hvcnQtbGFzdC1saW5lLw==
+2 36 8 | 156:INFORMACIÓN REGISTRADA DE PAGOS DE CONTRIBUCIONES FEDERALES
+2 78 8 | 36:RFC: | 181:XAXX010101000 | 530:Hoja 2 de 3
+2 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+2 121 8 | 36:Tipo de declaración: | 181:Normal
+2 136 8 | 36:Periodicidad: | 181:Mensual | 327:Período de la declaración: | 448:Abril
+2 151 8 | 36:Ejercicio: | 181:2025 | 327:Fecha y hora de presentación: | 448:23/05/2025 14:52
+2 166 8 | 36:Medio de presentación: | 181:Internet | 327:Vencimiento Obligación: | 448:20/05/2025
+2 181 8 | 36:Versión: | 181:16 | 327:Número de operación: | 448:250999000333
+2 199 8 | 36:Fecha y Hora de emisión: | 181:02/12/2026 - 23:13
+2 240 8 | 51:Captura: | 333:a pagar:
+2 266 8 | 51:Vigente hasta: | 127:09/06/2025
+2 676 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+2 684 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+2 692 8 | 36:Sello digital : | 121:c2hvcnQtbGFzdC1saW5lLw==
+3 36 8 | 156:INFORMACIÓN REGISTRADA DE PAGOS DE CONTRIBUCIONES FEDERALES
+3 78 8 | 36:RFC: | 181:XAXX010101000 | 530:Hoja 3 de 3
+3 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+3 121 8 | 36:Tipo de declaración: | 181:Normal
+3 136 8 | 36:Periodicidad: | 181:Mensual | 327:Período de la declaración: | 448:Abril
+3 151 8 | 36:Ejercicio: | 181:2025 | 327:Fecha y hora de presentación: | 448:23/05/2025 14:52
+3 166 8 | 36:Medio de presentación: | 181:Internet | 327:Vencimiento Obligación: | 448:20/05/2025
+3 181 8 | 36:Versión: | 181:16 | 327:Número de operación: | 448:250999000333
+3 199 8 | 36:Fecha y Hora de emisión: | 181:02/12/2026 - 23:13
+3 241 8 | 54:INFORMACIÓN DEL PAGO RECIBIDO EN LA INSTITUCIÓN DE CRÉDITO AUTORIZADA
+3 269 8 | 36:Institución de | 327:Fecha del
+3 276 8 | 117:Banco Ejemplo, S.A. | 408:23/05/2025
+3 282 8 | 36:crédito: | 327:pago:
+3 295 8 | 36:Línea de | 327:Medio de
+3 303 8 | 117:04254ABC110022334455 | 408:Internet
+3 308 8 | 36:Captura: | 327:presentación:
+3 321 8 | 36:Importe | 327:No. de
+3 329 8 | 117:$1,212 | 408:58029
+3 334 8 | 36:pagado: | 327:Operación:
+3 347 8 | 327:Llave de
+3 354 8 | 408:AB12CD34EF
+3 360 8 | 327:Pago:
+3 676 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+3 684 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+3 692 8 | 36:Sello digital : | 121:c2hvcnQtbGFzdC1saW5lLw==

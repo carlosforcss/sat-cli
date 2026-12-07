@@ -1,0 +1,68 @@
+# Legacy provisional payment record: emission date at the right, bank block with spaced capture line.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 55 8 | 151:INFORMACIÓN REGISTRADA DE PAGOS DE CONTRIBUCIONES FEDERALES
+1 107 8 | 523:Hoja 1 de 3
+1 116 8 | 390:Fecha y Hora de emisión: | 495:02/12/2026 - 23:20
+1 129 8 | 36:RFC: | 186:XAXX010101000
+1 144 8 | 36:Nombre: | 186:PEREZ LOPEZ JUAN
+1 172 8 | 36:Tipo de declaración: | 186:Complementaria | 336:Tipo de periodicidad: | 487:Mensual
+1 187 8 | 36:Período de la declaración: | 186:Abril | 336:Ejercicio: | 487:2022
+1 202 8 | 36:Fecha y hora de presentación: | 186:03/06/2022 17:35 | 336:Medio de presentación: | 487:Internet
+1 217 8 | 36:Número de operación: | 186:547000222
+1 243 8 | 36:Impuestos que declara:
+1 258 8 | 238:ISR PERSONAS FÍSICAS, ACTIVIDAD EMPRESARIAL Y PROFESIONAL
+1 262 8 | 36:Concepto de pago 1:
+1 267 8 | 238:(Complementaria de Modificación de Obligaciones)
+1 282 8 | 36:Impuesto a cargo: | 285:1,000
+1 297 8 | 36:Parte actualizada: | 305:0
+1 312 8 | 36:Recargos: | 296:10
+1 327 8 | 36:Cantidad a cargo: | 285:1,010
+1 342 8 | 36:Cantidad a pagar: | 285:1,010
+1 363 8 | 36:Concepto de pago 2: | 238:IMPUESTO AL VALOR AGREGADO (Complementaria de Modificación de Obligaciones)
+1 378 8 | 36:Impuesto a favor: | 290:700
+1 698 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+1 702 8 | 36:Sello Digital :
+1 707 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=c2hvcnQtbGFzdC1saW5lLw==
+2 55 8 | 151:INFORMACIÓN REGISTRADA DE PAGOS DE CONTRIBUCIONES FEDERALES
+2 107 8 | 523:Hoja 2 de 3
+2 116 8 | 390:Fecha y Hora de emisión: | 495:02/12/2026 - 23:20
+2 129 8 | 36:RFC: | 186:XAXX010101000
+2 144 8 | 36:Nombre: | 186:PEREZ LOPEZ JUAN
+2 172 8 | 36:Tipo de declaración: | 186:Complementaria | 336:Tipo de periodicidad: | 487:Mensual
+2 187 8 | 36:Período de la declaración: | 186:Abril | 336:Ejercicio: | 487:2022
+2 202 8 | 36:Fecha y hora de presentación: | 186:03/06/2022 17:35 | 336:Medio de presentación: | 487:Internet
+2 217 8 | 36:Número de operación: | 186:547000222
+2 344 8 | 209:SECCIÓN LÍNEA DE CAPTURA
+2 397 8 | 51:Línea de | 325:Importe total
+2 404 8 | 127:0423 5TAH 3600 4007 0226 | 402:$1,010
+2 410 8 | 51:Captura: | 325:a pagar:
+2 434 8 | 51:Vigente hasta: | 127:09/10/2023
+2 698 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+2 702 8 | 36:Sello Digital :
+2 707 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=c2hvcnQtbGFzdC1saW5lLw==
+3 55 8 | 151:INFORMACIÓN REGISTRADA DE PAGOS DE CONTRIBUCIONES FEDERALES
+3 107 8 | 523:Hoja 3 de 3
+3 116 8 | 390:Fecha y Hora de emisión: | 495:02/12/2026 - 23:20
+3 129 8 | 36:RFC: | 186:XAXX010101000
+3 144 8 | 36:Nombre: | 186:PEREZ LOPEZ JUAN
+3 172 8 | 36:Tipo de declaración: | 186:Complementaria | 336:Tipo de periodicidad: | 487:Mensual
+3 187 8 | 36:Período de la declaración: | 186:Abril | 336:Ejercicio: | 487:2022
+3 202 8 | 36:Fecha y hora de presentación: | 186:03/06/2022 17:35 | 336:Medio de presentación: | 487:Internet
+3 217 8 | 36:Número de operación: | 186:547000222
+3 240 8 | 50:INFORMACIÓN DEL PAGO RECIBIDO EN LA INSTITUCIÓN DE CRÉDITO AUTORIZADA
+3 266 8 | 36:Institución de | 327:Fecha del
+3 271 8 | 117:Banco Ejemplo, S.A. | 408:25/09/2023
+3 277 8 | 36:crédito: | 327:pago:
+3 288 8 | 36:Línea de | 327:Medio de
+3 295 8 | 117:0423 5TAH 3600 4007 0226 | 408:Internet
+3 299 8 | 36:Captura: | 327:presentación:
+3 311 8 | 36:Importe | 327:No. de
+3 317 8 | 117:$1,010 | 408:39753
+3 322 8 | 36:pagado: | 327:Operación:
+3 333 8 | 327:Llave de
+3 339 8 | 408:0D47D0F299
+3 344 8 | 327:Pago:
+3 698 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+3 702 8 | 36:Sello Digital :
+3 707 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=c2hvcnQtbGFzdC1saW5lLw==

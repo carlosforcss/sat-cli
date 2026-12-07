@@ -1,0 +1,44 @@
+# Annual acuse: first-installment concept lines, income types, capture line with the label wrapped around the value.
+# Invented values; positions follow a real SAT PDF. Format: see `pdf::lines_from_fixture`.
+# <page> <y> <font size> | <x>:<text> | ...
+1 33 8 | 261:ACUSE DE RECIBO
+1 42 8 | 158:DECLARACIÓN DEL EJERCICIO DE IMPUESTOS FEDERALES
+1 78 8 | 36:RFC: | 181:XAXX010101000 | 528:Hoja 1 de 2
+1 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+1 121 8 | 36:Tipo de declaración: | 181:Normal
+1 136 8 | 36:Período de la declaración: | 181:Del Ejercicio | 327:Ejercicio: | 448:2024
+1 151 8 | 36:Fecha y hora de presentación: | 181:29/04/2025 09:42 | 327:Medio de presentación: | 448:Internet
+1 166 8 | 36:Número de operación: | 181:250999000444
+1 181 8 | 36:Versión: | 181:5.9.10 | 327:Fecha de vencimiento: | 448:30/04/2025
+1 239 8 | 36:Impuestos que declara:
+1 252 8 | 36:Concepto de pago 1: | 241:ISR PERSONAS FÍSICAS
+1 264 8 | 36:A cargo: | 281:6,000
+1 277 8 | 36:Cantidad a cargo: | 281:6,000
+1 290 8 | 36:Importe de la primera parcialidad: | 281:2,000
+1 303 8 | 36:Importe sin la primera parcialidad: | 281:4,000
+1 316 8 | 36:Cantidad a pagar: | 281:2,000
+1 336 8 | 36:INGRESOS QUE DECLARA:
+1 350 8 | 36:Actividad empresarial y servicios profesionales (Honorarios)
+1 362 8 | 36:Sueldos y salarios
+1 683 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+1 693 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+1 698 8 | 36:Sello digital :
+1 703 8 | 121:c2hvcnQtbGFzdC1saW5lLw==
+2 33 8 | 261:ACUSE DE RECIBO
+2 42 8 | 158:DECLARACIÓN DEL EJERCICIO DE IMPUESTOS FEDERALES
+2 78 8 | 36:RFC: | 181:XAXX010101000 | 528:Hoja 2 de 2
+2 93 8 | 36:Nombre: | 181:JUAN PEREZ LOPEZ
+2 121 8 | 36:Tipo de declaración: | 181:Normal
+2 136 8 | 36:Período de la declaración: | 181:Del Ejercicio | 327:Ejercicio: | 448:2024
+2 151 8 | 36:Fecha y hora de presentación: | 181:29/04/2025 09:42 | 327:Medio de presentación: | 448:Internet
+2 166 8 | 36:Número de operación: | 181:250999000444
+2 181 8 | 36:Versión: | 181:5.9.10 | 327:Fecha de vencimiento: | 448:30/04/2025
+2 413 8 | 209:SECCIÓN LÍNEA DE CAPTURA
+2 466 8 | 51:Línea de
+2 473 8 | 51:Captura: | 127:0425 0HCT 9756 4586 3252 | 333:a pagar: | 409:$2,000
+2 480 8 | 333:Importe total
+2 503 8 | 51:Vigente hasta: | 127:30/04/2025
+2 683 8 | 121:Zm9vYmFyYmF6cXV4MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+2 693 8 | 121:aW52ZW50ZWQtc2VhbC1saW5lLXR3by9wYWRkaW5nKzAxMjM0NTY3ODlBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWmFiY2RlZmdoaWo=
+2 698 8 | 36:Sello digital :
+2 703 8 | 121:c2hvcnQtbGFzdC1saW5lLw==

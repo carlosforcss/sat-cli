@@ -178,7 +178,7 @@ fn line_from_group(mut group: Vec<RawGlyph>) -> Option<Line> {
     let mut glyphs: Vec<Glyph> = Vec::new();
     let mut pending_space = false;
     for raw in &group {
-        let characters: Vec<char> = raw.text.chars().collect();
+        let characters: Vec<char> = raw.text.chars().flat_map(expand_ligature).collect();
         if characters.iter().all(|c| c.is_whitespace()) {
             pending_space = true;
             continue;
@@ -210,6 +210,24 @@ fn line_from_group(mut group: Vec<RawGlyph>) -> Option<Line> {
         size,
         glyphs,
     })
+}
+
+/// The letters a typographic ligature stands for (`ﬁ` is `fi`); other characters as they are.
+///
+/// SAT PDFs set words such as "Modificación" and "fiscal" with ligature glyphs, which fonts decode
+/// to a single Unicode ligature character that would never match the plain spelling.
+fn expand_ligature(c: char) -> impl Iterator<Item = char> {
+    let letters = match c {
+        '\u{FB00}' => "ff",
+        '\u{FB01}' => "fi",
+        '\u{FB02}' => "fl",
+        '\u{FB03}' => "ffi",
+        '\u{FB04}' => "ffl",
+        '\u{FB05}' | '\u{FB06}' => "st",
+        _ => "",
+    };
+    let single = (letters.is_empty()).then_some(c);
+    letters.chars().chain(single)
 }
 
 /// Builds lines from a compact positioned-text fixture, through the same grouping as real PDFs.
@@ -268,6 +286,14 @@ mod tests {
         assert_eq!(words[1].text, "Cría");
         assert_eq!(words[1].x0, 82.0);
         assert_eq!(words[5].x0, 449.0);
+    }
+
+    #[test]
+    fn expands_typographic_ligatures() {
+        let lines = lines_from_fixture(
+            "1 50 8 | 40:Modi\u{FB01}caci\u{FB02}\u{FB03}n \u{FB00} \u{FB01}scal",
+        );
+        assert_eq!(lines[0].text(), "Modificaciflffin ff fiscal");
     }
 
     #[test]

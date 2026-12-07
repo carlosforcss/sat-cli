@@ -14,3 +14,5 @@ pub(crate) use text::{fold_glyphs, fold_str};
 
 #[cfg(test)]
 pub(crate) use layout::lines_from_fixture;
+#[cfg(test)]
+pub(crate) use open::minimal_pdf_rows;
