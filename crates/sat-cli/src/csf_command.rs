@@ -1,5 +1,6 @@
-use crate::args::{CsfCommands, CsfScrapeArgs};
-use sat_crawler::csf::{CsfClient, CsfError, Taxpayer};
+use crate::args::{CsfCommands, CsfParsePdfArgs, CsfScrapeArgs};
+use sat_crawler::csf::{parse_constancia, Constancia, CsfClient, CsfError, Taxpayer};
+use serde::Serialize;
 use std::error::Error;
 use std::fs;
 use thiserror::Error;
@@ -20,25 +21,25 @@ pub async fn run(subcommand: CsfCommands) -> Result<(), Box<dyn Error>> {
     match subcommand {
         CsfCommands::Scrape(args) => {
             let taxpayer = scrape(&CsfClient::new()?, &args).await?;
-            let json = if args.compact {
-                serde_json::to_string(&taxpayer)?
-            } else {
-                serde_json::to_string_pretty(&taxpayer)?
-            };
-            println!("{json}");
-            Ok(())
+            print_json(&taxpayer, args.compact)
         }
+        CsfCommands::ParsePdf(args) => print_json(&parse_pdf(&args)?, args.compact),
     }
+}
+
+fn print_json(value: &impl Serialize, compact: bool) -> Result<(), Box<dyn Error>> {
+    let json = if compact {
+        serde_json::to_string(value)?
+    } else {
+        serde_json::to_string_pretty(value)?
+    };
+    println!("{json}");
+    Ok(())
 }
 
 async fn scrape(client: &CsfClient, args: &CsfScrapeArgs) -> Result<Taxpayer, CsfCommandError> {
     if let Some(pdf) = &args.pdf {
-        let path = crate::resolve_path(pdf).map_err(|source| CsfCommandError::ReadPdf {
-            path: pdf.into(),
-            source,
-        })?;
-        let bytes = fs::read(&path).map_err(|source| CsfCommandError::ReadPdf { path, source })?;
-        return Ok(client.fetch_from_pdf(&bytes).await?);
+        return Ok(client.fetch_from_pdf(&read_pdf(pdf)?).await?);
     }
     // clap's `requires` guarantees both are present when --pdf is absent.
     let (rfc, id_cif) = (
@@ -46,6 +47,18 @@ async fn scrape(client: &CsfClient, args: &CsfScrapeArgs) -> Result<Taxpayer, Cs
         args.id_cif.as_deref().unwrap_or_default(),
     );
     Ok(client.fetch(rfc, id_cif).await?)
+}
+
+fn parse_pdf(args: &CsfParsePdfArgs) -> Result<Constancia, CsfCommandError> {
+    Ok(parse_constancia(&read_pdf(&args.file)?)?)
+}
+
+fn read_pdf(pdf: &str) -> Result<Vec<u8>, CsfCommandError> {
+    let path = crate::resolve_path(pdf).map_err(|source| CsfCommandError::ReadPdf {
+        path: pdf.into(),
+        source,
+    })?;
+    fs::read(&path).map_err(|source| CsfCommandError::ReadPdf { path, source })
 }
 
 #[cfg(test)]
@@ -120,5 +133,26 @@ mod tests {
             Err(CsfCommandError::Csf(CsfError::Pdf(_)))
         ));
         assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    #[test]
+    fn parse_pdf_reports_missing_and_non_pdf_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let args = |path: &std::path::Path| CsfParsePdfArgs {
+            file: path.to_str().unwrap().to_owned(),
+            compact: false,
+        };
+
+        assert!(matches!(
+            parse_pdf(&args(&directory.path().join("missing.pdf"))),
+            Err(CsfCommandError::ReadPdf { .. })
+        ));
+
+        let not_pdf = directory.path().join("note.pdf");
+        fs::write(&not_pdf, b"plain text").unwrap();
+        assert!(matches!(
+            parse_pdf(&args(&not_pdf)),
+            Err(CsfCommandError::Csf(CsfError::Pdf(_)))
+        ));
     }
 }

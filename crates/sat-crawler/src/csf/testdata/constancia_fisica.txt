@@ -1,0 +1,61 @@
+# Persona física, actividad empresarial: one activity, one regime, five obligations.
+# Anonymised: positions follow a real SAT CSF, every value is invented.
+# Format (see `layout::lines_from_fixture`): <page> <y> <font size> | <x>:<text> | ...
+1 136.2 10 | 69:CÉDULA DE IDENTIFICACIÓN FISCAL
+1 192.1 12 | 334:CONSTANCIA DE SITUACIÓN FISCAL
+1 194.1 8 | 190:PELJ800101AB1
+1 203.6 8 | 185:Registro Federal de
+1 212.9 8 | 195:Contribuyentes
+1 230.1 10 | 382:Lugar y Fecha de Emisión
+1 234.3 8 | 162:JUAN PEREZ LOPEZ
+1 242.0 10 | 316:MUNICIPIO EJEMPLO , ESTADO EJEMPLO A 06 DE DICIEMBRE DE
+1 243.6 8 | 202:EJEMPLO
+1 253.1 8 | 165:Nombre, denominación o razón | 429:2026
+1 262.3 8 | 211:social
+1 283.8 8 | 185:idCIF: 12345678901
+1 293.2 8 | 170:VALIDA TU INFORMACIÓN
+1 302.5 8 | 208:FISCAL | 408:PELJ800101AB1
+1 330.6 10 | 201:Datos de Identificación del Contribuyente:
+1 351.3 8 | 43:RFC: | 236:PELJ800101AB1
+1 373.2 8 | 43:CURP: | 236:PELJ800101HCHRPN09
+1 395.0 8 | 43:Nombre (s): | 236:JUAN
+1 416.9 8 | 43:Primer Apellido: | 236:PEREZ
+1 438.7 8 | 43:Segundo Apellido: | 236:LOPEZ
+1 460.6 8 | 43:Fecha inicio de operaciones: | 238:29 DE JULIO DE 2006
+1 482.4 8 | 43:Estatus en el padrón: | 236:REACTIVADO
+1 504.3 8 | 43:Fecha de último cambio de estado: | 238:17 DE MARZO DE 2016
+1 526.1 8 | 43:Nombre Comercial:
+1 560.3 10 | 230:Datos del domicilio registrado
+1 581.0 8 | 43:Código Postal:31000 | 311:Tipo de Vialidad: CALLE
+1 602.8 8 | 43:Nombre de Vialidad: CALLE UNO | 311:Número Exterior: 100
+1 624.7 8 | 43:Número Interior: | 311:Nombre de la Colonia: CENTRO
+1 646.5 8 | 43:Nombre de la Localidad: CIUDAD EJEMPLO | 311:Nombre del Municipio o Demarcación Territorial: MUNICIPIO EJEMPLO
+1 668.4 8 | 43:Nombre de la Entidad Federativa: ESTADO EJEMPLO | 311:Entre Calle: CALLE DOS
+1 689.7 8 | 42:Y Calle: CALLE TRES
+1 781.7 8 | 509:Página 1 de 3
+2 148.6 10 | 241:Actividades Económicas:
+2 167.5 10 | 47:Orden | 179:Actividad Económica | 377.5:Porcentaje | 439:Fecha Inicio | 516.5:Fecha Fin
+2 179.8 8 | 38:1 | 82:Otro autotransporte foráneo de carga general | 372:100 | 449:01/10/2022
+2 220.3 10 | 272:Regímenes:
+2 239.2 10 | 218:Régimen | 439:Fecha Inicio | 516.5:Fecha Fin
+2 251.5 8 | 38:Régimen de las Personas Físicas con Actividades Empresariales y Profesionales | 449:19/08/2019
+2 292.0 10 | 268:Obligaciones:
+2 310.9 10 | 81.5:Descripción de la Obligación | 292.5:Descripción Vencimiento | 439:Fecha Inicio | 516.5:Fecha Fin
+2 323.2 8 | 38:Declaración anual de ISR. Personas Físicas. | 266:A más tardar el 30 de abril del ejercicio | 449:19/08/2019
+2 332.4 8 | 266:siguiente.
+2 345.0 8 | 38:Pago definitivo mensual de IVA. | 266:A más tardar el día 17 del mes inmediato | 449:19/08/2019
+2 354.3 8 | 266:posterior al periodo que corresponda.
+2 366.9 8 | 38:Pago provisional mensual de ISR por actividades | 266:A más tardar el día 17 del mes inmediato | 449:19/08/2019
+2 376.1 8 | 38:empresariales. Régimen de Actividades Empresariales y | 266:posterior al periodo que corresponda.
+2 385.4 8 | 38:Profesionales
+2 395.6 8 | 38:Declaración de proveedores de IVA | 266:A más tardar el último día del mes inmediato | 449:19/08/2019
+2 404.9 8 | 266:posterior al periodo que corresponda.
+2 417.5 8 | 38:Entero de retenciones mensuales de ISR por sueldos y | 266:A más tardar el día 17 del mes inmediato | 449:01/10/2022
+2 426.7 8 | 38:salarios | 266:posterior al periodo que corresponda.
+2 451.2 8 | 42:Sus datos personales son incorporados y protegidos en los sistemas del SAT, de conformidad con los Lineamientos de Protección de
+2 460.7 8 | 42:Datos Personales y con diversas disposiciones fiscales y legales sobre confidencialidad y protección de datos, a fin de ejercer las
+2 564.1 8 | 48:Cadena Original Sello: | 162:||2026/12/06 17:18:05|PELJ800101AB1|CONSTANCIA DE SITUACIÓN
+2 572.9 8 | 162:FISCAL|200001088888800000041|U2FsdGVkX1||
+2 591.8 8 | 48:Sello Digital: | 162:QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=
+2 781.7 8 | 509:Página 2 de 3
+3 781.7 8 | 509:Página 3 de 3

@@ -129,10 +129,22 @@ pub struct CsfScrapeArgs {
     pub compact: bool,
 }
 
+#[derive(Debug, Args)]
+pub struct CsfParsePdfArgs {
+    /// Path to a Constancia de Situación Fiscal PDF.
+    pub file: String,
+    /// Output compact JSON instead of pretty JSON.
+    #[arg(long)]
+    pub compact: bool,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum CsfCommands {
     /// Fetch the taxpayer data SAT publishes for an RFC and idCIF, or for a CSF PDF, as JSON.
     Scrape(CsfScrapeArgs),
+    /// Read everything a CSF PDF states (identity, address, activities, regimes, obligations)
+    /// as JSON, offline.
+    ParsePdf(CsfParsePdfArgs),
 }
 
 #[derive(Parser)]

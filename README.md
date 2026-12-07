@@ -161,6 +161,13 @@ sat-cli csf scrape --pdf ~/sat-cli/documents/DIM8701081LA/csf.pdf --compact
 
 Prints JSON with the taxpayer data SAT publishes for the RFC and idCIF: identity, address, status, and regimes with their `c_RegimenFiscal` codes. It uses SAT's public QR validator, so no e.firma, CIEC, browser, or CAPTCHA is needed. With `--pdf`, the RFC and idCIF are read from the PDF text (for example, the file written by `crawl download-csf`). The command fails when SAT has no CSF issued for the data, naming SAT's message.
 
+```bash
+sat-cli csf parse-pdf ~/sat-cli/documents/DIM8701081LA/csf.pdf
+sat-cli csf parse-pdf csf.pdf --compact
+```
+
+Reads the CSF PDF itself, offline, and prints JSON with everything it states: identity (persona física or moral), padrón status, address, place and date of issue, and the economic activities, regimes (with `c_RegimenFiscal` codes) and fiscal obligations (with their due-date text) tables, including end dates. The QR validator used by `csf scrape` has no activities or obligations. The command fails only when the file is not a CSF (no RFC or idCIF); anything it could not read cleanly is listed in `warnings`.
+
 ### Parse CFDI XML
 
 ```bash

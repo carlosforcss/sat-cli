@@ -6,7 +6,8 @@ Reusable asynchronous Rust client for selected Mexican SAT portal workflows:
 - download issued and received CFDI XML/PDF files;
 - download the Constancia de Situación Fiscal (CSF) PDF;
 - download declaration PDFs (provisional, annual, and informative declarations) with e.firma;
-- read the taxpayer data behind a CSF (RFC + idCIF, or a CSF PDF) from SAT's public QR validator, without logging in.
+- read the taxpayer data behind a CSF (RFC + idCIF, or a CSF PDF) from SAT's public QR validator, without logging in;
+- parse a CSF PDF offline into typed data, including the economic activities and fiscal obligations the validator does not publish.
 
 The crate does not choose storage paths, write downloaded documents, or install a global logger. Applications receive content through event handlers and can subscribe to the crate's `tracing` events.
 
@@ -196,6 +197,30 @@ println!("{}", serde_json::to_string_pretty(&taxpayer)?);
 - This client always uses Rustls with normal certificate validation (the rest of the crate uses the system TLS stack).
 
 Use `CsfClient::with_endpoint` for compatible private endpoints and local tests. Test fixtures `scrap_*.html`, `error.html`, and `csf-content.txt` come from `phpcfdi/csf-scraper` under its MIT license (`tests/fixtures/csf/LICENSE-phpcfdi-csf-scraper`).
+
+## Parse a CSF PDF
+
+`sat_crawler::csf::parse_constancia(bytes)` reads everything a Constancia de Situación Fiscal PDF states into a `Constancia`: RFC, idCIF, place and date of issue, identity (`Identity::Fisica` or `Identity::Moral` with razón social and régimen de capital), nombre comercial, padrón status and dates, `domicilio`, and the three tables: `actividades` (orden, descripción, porcentaje, fecha inicio/fin), `regimenes` (with `c_RegimenFiscal` code) and `obligaciones` (descripción, vencimiento text, fecha inicio/fin). It is offline: no request, no browser, nothing written.
+
+```rust,no_run
+# fn example() -> Result<(), Box<dyn std::error::Error>> {
+let constancia = sat_crawler::csf::parse_constancia(&std::fs::read("csf.pdf")?)?;
+for obligacion in &constancia.obligaciones {
+    println!("{} — {}", obligacion.descripcion, obligacion.vencimiento);
+}
+if !constancia.warnings.is_empty() {
+    eprintln!("partially read: {:?}", constancia.warnings);
+}
+# Ok(())
+# }
+```
+
+- The text layer is read with glyph positions. Table columns come from the header row (SAT centers each header in its column), so a word belongs to the column under it; a row starts at the line with its "Fecha Inicio" value. Wrapped cells, rows split by a page break, and tables continued on the next page without a repeated header are rebuilt.
+- Labeled values (identification and address) are matched by label, one or two columns per line; wrapped values follow the label they sit under.
+- Only bytes that are not a CSF (no valid `RFC:` or `idCIF:`) are an error (`CsfError::Pdf`, `EmptyPdf`, `RfcNotInPdf`, `IdCifNotInPdf`, `InvalidRfc`, `InvalidIdCif`). A missing section, a missing required cell, or a value that cannot be parsed is reported in `warnings` and leaves that value `None`; the rest of the document is still returned. Empty tables are valid and produce no warning.
+- Text fields are what the PDF shows with whitespace normalized, `""` when blank. Dates are ISO `NaiveDate` from `29 DE JULIO DE 2006` or `19/08/2019`; `issued_at` falls back to the date of the *cadena original* when the "Lugar y Fecha de Emisión" line cannot be read. `orden` is stored as printed: SAT repeats and reorders it, so use the row position as identity. The CSF prints no birth or constitution date; those fields are `None` (the QR validator has them).
+- Contact and domicile-status labels some layouts print (`Correo Electrónico`, `Tel. Fijo Lada`, `Estado del domicilio`, ...) land in `extra_data`.
+- The JSON form (`serde`) is snake_case with the identity fields flattened next to a `tipo_persona` tag, like `Taxpayer`.
 
 ## FIEL credentials
 
