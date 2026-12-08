@@ -1,4 +1,7 @@
-use crate::config::{ConfigError, CrawlerConfig, CrawlerFilters, DeclarationFilters, LoginType};
+use crate::config::{
+    normalize_lookups, ConfigError, CrawlerConfig, CrawlerFilters, DeclarationFilters,
+    InvoiceLookup, LoginType,
+};
 use crate::crawls;
 use crate::events::{
     SharedCsfEventHandler, SharedDeclarationEventHandler, SharedInvoiceEventHandler,
@@ -22,6 +25,9 @@ pub enum CrawlerType {
     DownloadInvoices,
     DownloadIssuedInvoices,
     DownloadReceivedInvoices,
+    /// Fetches exactly the invoices named by `Crawler::with_lookups`, searching the portal
+    /// by Folio Fiscal instead of by date. Requires an `InvoiceEventHandler`.
+    DownloadInvoicesByUuid,
     ValidateCredentials,
     DownloadCsf,
     DownloadDeclarations,
@@ -49,6 +55,7 @@ pub struct Crawler {
     pub(crate) declaration_event_handler: Option<SharedDeclarationEventHandler>,
     pub(crate) observer: Option<SharedCrawlObserver>,
     pub(crate) filters: CrawlerFilters,
+    pub(crate) lookups: Vec<InvoiceLookup>,
     pub(crate) declaration_filters: DeclarationFilters,
 }
 
@@ -62,6 +69,7 @@ impl Crawler {
             declaration_event_handler: None,
             observer: None,
             filters: CrawlerFilters::default(),
+            lookups: Vec::new(),
             declaration_filters: DeclarationFilters::default(),
         }
     }
@@ -78,6 +86,13 @@ impl Crawler {
 
     pub fn with_filters(mut self, filters: CrawlerFilters) -> Self {
         self.filters = filters;
+        self
+    }
+
+    /// Invoices `CrawlerType::DownloadInvoicesByUuid` fetches. Validated when the crawl
+    /// runs: at least one lookup, every UUID canonical (see `InvoiceLookup`).
+    pub fn with_lookups(mut self, lookups: Vec<InvoiceLookup>) -> Self {
+        self.lookups = lookups;
         self
     }
 
@@ -130,6 +145,9 @@ impl Crawler {
         });
         self.config.validate()?;
         self.filters.validate()?;
+        if self.crawler_type == CrawlerType::DownloadInvoicesByUuid {
+            self.normalized_lookups()?;
+        }
         if self.crawler_type == CrawlerType::DownloadDeclarations {
             self.declaration_filters.validate()?;
             if self.config.credentials.login_type != LoginType::Fiel {
@@ -141,6 +159,7 @@ impl Crawler {
             CrawlerType::DownloadInvoices
             | CrawlerType::DownloadIssuedInvoices
             | CrawlerType::DownloadReceivedInvoices
+            | CrawlerType::DownloadInvoicesByUuid
                 if self.event_handler.is_none() =>
             {
                 return Err(CrawlerError::MissingInvoiceEventHandler);
@@ -165,6 +184,9 @@ impl Crawler {
             CrawlerType::DownloadReceivedInvoices => {
                 crawls::run_download_received_invoices_crawler(self).await
             }
+            CrawlerType::DownloadInvoicesByUuid => {
+                crawls::run_download_invoices_by_uuid_crawler(self).await
+            }
             CrawlerType::DownloadCsf => crawls::run_download_csf_crawler(self).await,
             CrawlerType::DownloadDeclarations => {
                 crawls::run_download_declarations_crawler(self).await
@@ -172,6 +194,11 @@ impl Crawler {
         };
 
         response.map_err(|error| CrawlerError::Execution(error.to_string()))
+    }
+
+    /// The lookups as the by-UUID crawl runs them: validated, upper-cased, deduplicated.
+    pub(crate) fn normalized_lookups(&self) -> Result<Vec<InvoiceLookup>, ConfigError> {
+        normalize_lookups(&self.lookups)
     }
 
     pub(crate) fn emit<F>(&self, event: F)
@@ -359,5 +386,48 @@ mod tests {
                 }
             ]
         ));
+    }
+
+    #[tokio::test]
+    async fn uuid_downloads_check_lookups_and_handler_before_launching_chromium() {
+        struct Handler;
+        #[async_trait::async_trait]
+        impl crate::InvoiceEventHandler for Handler {
+            async fn on_invoice_event(&self, _: crate::InvoiceEvent) {}
+        }
+
+        let config =
+            || CrawlerConfig::new(Credentials::ciec("RFC123", "secret"), Default::default());
+        let lookup = |uuid: &str| InvoiceLookup {
+            uuid: uuid.to_string(),
+            direction: None,
+        };
+
+        let none = Crawler::new(CrawlerType::DownloadInvoicesByUuid, config())
+            .with_event_handler(Arc::new(Handler))
+            .run()
+            .await;
+        assert_eq!(
+            none,
+            Err(CrawlerError::InvalidConfig(ConfigError::NoLookups))
+        );
+
+        let invalid = Crawler::new(CrawlerType::DownloadInvoicesByUuid, config())
+            .with_event_handler(Arc::new(Handler))
+            .with_lookups(vec![lookup("not-a-uuid")])
+            .run()
+            .await;
+        assert_eq!(
+            invalid,
+            Err(CrawlerError::InvalidConfig(ConfigError::InvalidLookupUuid(
+                "not-a-uuid".to_string()
+            )))
+        );
+
+        let no_handler = Crawler::new(CrawlerType::DownloadInvoicesByUuid, config())
+            .with_lookups(vec![lookup("11111111-1111-4111-8111-111111111111")])
+            .run()
+            .await;
+        assert_eq!(no_handler, Err(CrawlerError::MissingInvoiceEventHandler));
     }
 }

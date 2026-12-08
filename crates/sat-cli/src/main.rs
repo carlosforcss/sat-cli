@@ -14,7 +14,7 @@ use clap::Parser;
 use crawl_observer::CliCrawlObserver;
 use sat_crawler::{
     Crawler, CrawlerConfig, CrawlerFilters, CrawlerOptions, CrawlerType, Credentials,
-    DeclarationFilters, FielSource, LoginType,
+    DeclarationFilters, FielSource, InvoiceLookup, LoginType,
 };
 use std::env;
 use std::error::Error;
@@ -51,8 +51,18 @@ async fn run() -> Result<(), Box<dyn Error>> {
             CrawlCommands::ValidateCredentials { args } => {
                 run_crawl_command(CrawlerType::ValidateCredentials, args, None).await
             }
-            CrawlCommands::DownloadInvoices { args, filters } => {
-                run_crawl_command(CrawlerType::DownloadInvoices, args, Some(filters.into())).await
+            CrawlCommands::DownloadInvoices {
+                args,
+                filters,
+                lookup,
+            } => {
+                let lookups = lookup.into_lookups();
+                if lookups.is_empty() {
+                    run_crawl_command(CrawlerType::DownloadInvoices, args, Some(filters.into()))
+                        .await
+                } else {
+                    run_invoice_lookup_command(args, lookups).await
+                }
             }
             CrawlCommands::DownloadIssuedInvoices { args, filters } => {
                 run_crawl_command(
@@ -103,6 +113,23 @@ async fn run_crawl_command(
         crawler = crawler.with_event_handler(handlers::invoice_handler(download_path));
     }
 
+    let response = crawler.run().await?;
+    println!("{}", serde_json::to_string(&response)?);
+    Ok(())
+}
+
+async fn run_invoice_lookup_command(
+    args: CrawlArgs,
+    lookups: Vec<InvoiceLookup>,
+) -> Result<(), Box<dyn Error>> {
+    let mut config = config_store::load()?;
+    apply_args_to_config(&mut config, args)?;
+    config.validate()?;
+    let download_path = prepare_download_directory(&config)?;
+    let crawler = Crawler::new(CrawlerType::DownloadInvoicesByUuid, config)
+        .with_observer(CliCrawlObserver)
+        .with_lookups(lookups)
+        .with_event_handler(handlers::invoice_handler(download_path));
     let response = crawler.run().await?;
     println!("{}", serde_json::to_string(&response)?);
     Ok(())

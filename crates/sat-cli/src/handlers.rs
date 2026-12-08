@@ -1,8 +1,9 @@
 use async_trait::async_trait;
 use sat_crawler::{
     CsfEvent, CsfEventHandler, Declaration, DeclarationDocument, DeclarationEvent,
-    DeclarationEventHandler, DeclarationSource, Invoice, InvoiceEvent, InvoiceEventHandler,
-    SharedCsfEventHandler, SharedDeclarationEventHandler, SharedInvoiceEventHandler,
+    DeclarationEventHandler, DeclarationSource, Invoice, InvoiceDirection, InvoiceEvent,
+    InvoiceEventHandler, SharedCsfEventHandler, SharedDeclarationEventHandler,
+    SharedInvoiceEventHandler,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -62,6 +63,14 @@ impl InvoiceEventHandler for CliInvoiceHandler {
             }
             InvoiceEvent::Skipped { invoice } => {
                 eprintln!("[INFO] Skipped {} (already exists)", invoice.uuid);
+            }
+            InvoiceEvent::NotFound { uuid, direction } => {
+                let searched = match direction {
+                    Some(InvoiceDirection::Issued) => "issued invoices",
+                    Some(InvoiceDirection::Received) => "received invoices",
+                    None => "received and issued invoices",
+                };
+                eprintln!("[WARN] Invoice {uuid} was not found in the SAT {searched}");
             }
         }
     }

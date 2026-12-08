@@ -68,6 +68,17 @@ pub enum CrawlProgress {
         start: NaiveDate,
         end: NaiveDate,
     },
+    /// `CrawlerType::DownloadInvoicesByUuid` starts looking for one invoice.
+    ///
+    /// `current` is one-based and counts the deduplicated lookups (`total`) in the order
+    /// they are attempted. `uuid` is the normalised (upper-case) Folio Fiscal and `direction`
+    /// the one requested, `None` meaning both pages are tried.
+    LookupStarted {
+        current: u64,
+        total: u64,
+        uuid: String,
+        direction: Option<InvoiceDirection>,
+    },
     PageStarted {
         current: u64,
         total: u64,

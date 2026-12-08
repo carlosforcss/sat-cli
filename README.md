@@ -93,6 +93,18 @@ sat-cli crawl download-received-invoices --end-date 31/03/2025
 
 Dates use `dd/mm/YYYY`. A start date after the end date is rejected before launching Chromium.
 
+To fetch exactly the invoices you know, search them by Folio Fiscal instead of listing a date range:
+
+```bash
+sat-cli crawl download-invoices --uuid 11111111-1111-4111-8111-111111111111
+sat-cli crawl download-invoices \
+  --uuid 11111111-1111-4111-8111-111111111111 \
+  --uuid 22222222-2222-4222-8222-222222222222 \
+  --direction received
+```
+
+`--uuid` is repeatable and cannot be combined with `--start-date`/`--end-date`. `--direction issued|received` searches only that portal page (`ConsultaEmisor` or `ConsultaReceptor`); without it the received page is searched first, then the issued one. Every UUID must be `8-4-4-4-12` hexadecimal digits (either case) and is validated before launching Chromium; repeated UUIDs are searched once. Invoices that are already saved are skipped, and UUIDs the portal does not list are reported on stderr (`[WARN] Invoice <UUID> was not found …`). The JSON printed at the end counts the lookups requested, found, not found, failed, and skipped.
+
 ### Use Descarga Masiva
 
 Descarga Masiva requires e.firma/FIEL credentials; CIEC credentials are rejected before any HTTP request.

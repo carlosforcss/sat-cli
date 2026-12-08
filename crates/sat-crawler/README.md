@@ -54,6 +54,8 @@ impl InvoiceEventHandler for Handler {
                 eprintln!("download failed for {}: {error}", invoice.uuid);
             }
             InvoiceEvent::Skipped { invoice } => println!("skipped {}", invoice.uuid),
+            // Only the by-Folio-Fiscal crawl emits this (see below).
+            InvoiceEvent::NotFound { uuid, .. } => println!("not found: {uuid}"),
         }
     }
 }
@@ -76,6 +78,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Invoice download operations require an `InvoiceEventHandler`; CSF downloads require a `CsfEventHandler`. Missing handlers fail before a browser is launched, preventing downloaded bytes from being silently discarded.
+
+## Download invoices by Folio Fiscal
+
+`CrawlerType::DownloadInvoicesByUuid` fetches exactly the invoices you name instead of listing a date range, so recovering a handful of missing invoices does not re-list years of them. It signs in once and, for each lookup in order, searches SAT's "Folio Fiscal" filter. It requires an `InvoiceEventHandler`.
+
+```rust,no_run
+use sat_crawler::{
+    Crawler, CrawlerConfig, CrawlerType, Credentials, InvoiceDirection, InvoiceLookup,
+};
+# use sat_crawler::{InvoiceEvent, InvoiceEventHandler};
+# use std::sync::Arc;
+# struct Handler;
+# #[async_trait::async_trait]
+# impl InvoiceEventHandler for Handler { async fn on_invoice_event(&self, _: InvoiceEvent) {} }
+
+# async fn example() -> Result<(), Box<dyn std::error::Error>> {
+let config = CrawlerConfig::new(
+    Credentials::ciec("RFC123456789", "secret"),
+    Default::default(),
+);
+
+let report = Crawler::new(CrawlerType::DownloadInvoicesByUuid, config)
+    .with_lookups(vec![
+        InvoiceLookup {
+            uuid: "11111111-1111-4111-8111-111111111111".to_string(),
+            direction: Some(InvoiceDirection::Received),
+        },
+        InvoiceLookup {
+            uuid: "22222222-2222-4222-8222-222222222222".to_string(),
+            direction: None,
+        },
+    ])
+    .with_event_handler(Arc::new(Handler))
+    .run()
+    .await?;
+
+println!("{}", report.message);
+# Ok(())
+# }
+```
+
+- `InvoiceLookup::direction`: `Some(InvoiceDirection::Issued)` searches only `ConsultaEmisor.aspx`, `Some(Received)` only `ConsultaReceptor.aspx`, and `None` tries the received page first, then the issued one, stopping at the first page that lists the invoice.
+- Lookups are validated before a browser is launched (`ConfigError::NoLookups`, `ConfigError::InvalidLookupUuid`): at least one, every `uuid` a canonical UUID (`8-4-4-4-12` hexadecimal digits, either case, surrounding whitespace ignored). UUIDs are upper-cased, and a lookup repeating an earlier UUID is dropped (the first stays, order is kept).
+- A found invoice fires the same events as the date crawls: `CrawlProgress::InvoiceDiscovered`, `should_download`, then `XmlDownloaded`/`PdfDownloaded`/the failures, or `Skipped`. Only a row whose Folio Fiscal equals the requested one is processed, and `Invoice::uuid` is the normalised upper-case UUID, so events match their lookups.
+- `CrawlProgress::LookupStarted { current, total, uuid, direction }` (one-based) marks the start of each lookup, for progress bars. The phases are `QueryingReceivedInvoices`/`QueryingIssuedInvoices` and `DownloadingInvoices`.
+- A lookup that no tried page listed emits `InvoiceEvent::NotFound { uuid, direction }` once (`direction` is the requested one). A lookup that could not be completed, such as an expired session that outlasted the retries, emits nothing; it counts as failed in the message. The portal's sign-in form never counts as "not found".
+- `InvoiceEventHandler::keep_going` (default `true`) is asked before each lookup. Returning `false` ends the crawl successfully; the remaining lookups are reported as not attempted. Use it to stop at a daily limit.
+- `CrawlerResponse::message` summarises the run, for example `Invoice lookups: 5 requested, 3 found, 1 not found, 1 failed, 0 skipped (not attempted)`. A run where every attempted lookup failed returns `CrawlerError::Execution` instead.
+- Diagnostics: a page without the Folio Fiscal controls fails the lookup with an error that lists the `input` ids the page has (never values or cookies), and a search that lists no rows logs, at `warn`, the visible text of the result area (up to 300 characters).
 
 ## Download declarations
 
@@ -298,7 +349,7 @@ let crawler = Crawler::new(CrawlerType::ValidateCredentials, config)
     });
 ```
 
-The observer receives lifecycle, phase, retry, date-range, page, row-count, and invoice-discovery events. Every observed `run()` emits `Started`, then either `Completed` or `Failed` when the future returns normally.
+The observer receives lifecycle, phase, retry, date-range, lookup, page, row-count, and invoice-discovery events. Every observed `run()` emits `Started`, then either `Completed` or `Failed` when the future returns normally.
 
 Observer callbacks are synchronous and should return quickly. Forward events to a channel when the consumer needs asynchronous UI, telemetry, or persistence work.
 

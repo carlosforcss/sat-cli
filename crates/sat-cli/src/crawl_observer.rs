@@ -81,6 +81,15 @@ fn report_progress(progress: CrawlProgress) {
                 direction_label(direction)
             );
         }
+        CrawlProgress::LookupStarted {
+            current,
+            total,
+            uuid,
+            direction,
+        } => {
+            let searched = direction.map_or("received, then issued", direction_label);
+            eprintln!("[STATUS] Looking up invoice {uuid} ({current}/{total}, {searched})");
+        }
         CrawlProgress::PageStarted { current, total } => {
             eprintln!("[STATUS] Processing result page {current}/{total}");
         }

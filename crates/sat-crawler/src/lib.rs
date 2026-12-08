@@ -11,7 +11,7 @@ mod utils;
 
 pub use crate::config::{
     ConfigError, CrawlerConfig, CrawlerConfigBuilder, CrawlerFilters, CrawlerOptions, Credentials,
-    DeclarationFilters, LoginType,
+    DeclarationFilters, InvoiceLookup, LoginType,
 };
 pub use crate::crawler::{Crawler, CrawlerError, CrawlerResponse, CrawlerType};
 pub use crate::events::{

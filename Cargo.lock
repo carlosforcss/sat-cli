@@ -2602,6 +2602,7 @@ dependencies = [
  "chromiumoxide",
  "chrono",
  "futures",
+ "parking_lot",
  "reqwest",
  "sat-parser",
  "scraper",

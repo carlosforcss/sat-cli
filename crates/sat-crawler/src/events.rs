@@ -1,9 +1,12 @@
+use crate::observer::InvoiceDirection;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
 pub struct Invoice {
+    /// Folio Fiscal as the portal lists it. `CrawlerType::DownloadInvoicesByUuid` reports the
+    /// requested UUID normalised to upper case instead, so events match their lookups.
     pub uuid: String,
     pub fiscal_id: String,
     pub issuer_tax_id: String,
@@ -19,11 +22,36 @@ pub struct Invoice {
 
 #[derive(Debug, Clone)]
 pub enum InvoiceEvent {
-    XmlDownloaded { invoice: Invoice, content: Vec<u8> },
-    PdfDownloaded { invoice: Invoice, content: Vec<u8> },
-    XmlDownloadFailed { invoice: Invoice, error: String },
-    PdfDownloadFailed { invoice: Invoice, error: String },
-    Skipped { invoice: Invoice },
+    XmlDownloaded {
+        invoice: Invoice,
+        content: Vec<u8>,
+    },
+    PdfDownloaded {
+        invoice: Invoice,
+        content: Vec<u8>,
+    },
+    XmlDownloadFailed {
+        invoice: Invoice,
+        error: String,
+    },
+    PdfDownloadFailed {
+        invoice: Invoice,
+        error: String,
+    },
+    Skipped {
+        invoice: Invoice,
+    },
+    /// `CrawlerType::DownloadInvoicesByUuid` only: no page searched for this lookup listed
+    /// the invoice. Emitted once per such lookup.
+    ///
+    /// `uuid` is the normalised (upper-case) Folio Fiscal and `direction` the one that was
+    /// requested (`None`: both pages were searched). A lookup that could not be completed,
+    /// for example because the portal session expired and the retries ran out, emits no
+    /// event at all, never `NotFound`; the crawl's message counts it as failed.
+    NotFound {
+        uuid: String,
+        direction: Option<InvoiceDirection>,
+    },
 }
 
 #[async_trait]
@@ -32,6 +60,13 @@ pub trait InvoiceEventHandler: Send + Sync {
         true
     }
     async fn on_invoice_event(&self, event: InvoiceEvent);
+    /// `CrawlerType::DownloadInvoicesByUuid` calls this before each lookup. Returning
+    /// `false` ends the crawl successfully without attempting that lookup or the ones after
+    /// it (for example when a daily limit was reached); the response message tells how many
+    /// were not attempted. The date crawls never call it.
+    async fn keep_going(&self) -> bool {
+        true
+    }
 }
 
 pub type SharedInvoiceEventHandler = Arc<dyn InvoiceEventHandler>;

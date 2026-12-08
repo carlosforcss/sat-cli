@@ -1,6 +1,7 @@
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use sat_crawler::{
-    CrawlerFilters, DeclarationDocument, DeclarationFilters, DeclarationKind, LoginType,
+    CrawlerFilters, DeclarationDocument, DeclarationFilters, DeclarationKind, InvoiceDirection,
+    InvoiceLookup, LoginType,
 };
 use sat_mass_download::MassDownloadService;
 
@@ -238,17 +239,63 @@ impl From<DownloadFilterArgs> for CrawlerFilters {
     }
 }
 
+/// Portal page searched for the `--uuid` invoices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum InvoiceDirectionArg {
+    /// Invoices the taxpayer issued (ConsultaEmisor).
+    Issued,
+    /// Invoices the taxpayer received (ConsultaReceptor).
+    Received,
+}
+
+impl From<InvoiceDirectionArg> for InvoiceDirection {
+    fn from(direction: InvoiceDirectionArg) -> Self {
+        match direction {
+            InvoiceDirectionArg::Issued => Self::Issued,
+            InvoiceDirectionArg::Received => Self::Received,
+        }
+    }
+}
+
+#[derive(Parser)]
+pub struct InvoiceLookupArgs {
+    /// Download only the invoice with this Folio Fiscal (UUID) instead of a date range.
+    /// Repeat the flag for several invoices.
+    #[arg(
+        long = "uuid",
+        value_name = "UUID",
+        conflicts_with_all = ["start_date", "end_date"]
+    )]
+    uuids: Vec<String>,
+    /// Where to look for the --uuid invoices (default: received, then issued).
+    #[arg(long, value_enum, requires = "uuids")]
+    direction: Option<InvoiceDirectionArg>,
+}
+
+impl InvoiceLookupArgs {
+    pub fn into_lookups(self) -> Vec<InvoiceLookup> {
+        let direction = self.direction.map(InvoiceDirection::from);
+        self.uuids
+            .into_iter()
+            .map(|uuid| InvoiceLookup { uuid, direction })
+            .collect()
+    }
+}
+
 #[derive(Subcommand)]
 pub enum CrawlCommands {
     ValidateCredentials {
         #[command(flatten)]
         args: CrawlArgs,
     },
+    /// Download invoices by date range, or only the ones named with --uuid.
     DownloadInvoices {
         #[command(flatten)]
         args: CrawlArgs,
         #[command(flatten)]
         filters: DownloadFilterArgs,
+        #[command(flatten)]
+        lookup: InvoiceLookupArgs,
     },
     DownloadIssuedInvoices {
         #[command(flatten)]
@@ -371,4 +418,67 @@ fn parse_date(value: &str) -> Result<chrono::NaiveDate, String> {
     chrono::NaiveDate::parse_from_str(value, "%d/%m/%Y").map_err(|_| {
         format!("invalid date '{value}': expected dd/mm/YYYY (for example 01/01/2024)")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_invoice_lookups(arguments: &[&str]) -> Result<Vec<InvoiceLookup>, clap::Error> {
+        let mut argv = vec!["sat-cli", "crawl", "download-invoices"];
+        argv.extend_from_slice(arguments);
+        match Cli::try_parse_from(argv)?.command {
+            Commands::Crawl {
+                subcommand: CrawlCommands::DownloadInvoices { lookup, .. },
+            } => Ok(lookup.into_lookups()),
+            _ => unreachable!("the arguments select download-invoices"),
+        }
+    }
+
+    #[test]
+    fn uuid_flag_repeats_and_applies_the_direction_to_every_lookup() {
+        let lookups = parse_invoice_lookups(&[
+            "--uuid",
+            "11111111-1111-4111-8111-111111111111",
+            "--uuid",
+            "22222222-2222-4222-8222-222222222222",
+            "--direction",
+            "issued",
+        ])
+        .unwrap();
+
+        assert_eq!(
+            lookups,
+            [
+                InvoiceLookup {
+                    uuid: "11111111-1111-4111-8111-111111111111".to_string(),
+                    direction: Some(InvoiceDirection::Issued),
+                },
+                InvoiceLookup {
+                    uuid: "22222222-2222-4222-8222-222222222222".to_string(),
+                    direction: Some(InvoiceDirection::Issued),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_direction_both_pages_are_searched() {
+        let lookups =
+            parse_invoice_lookups(&["--uuid", "11111111-1111-4111-8111-111111111111"]).unwrap();
+
+        assert_eq!(lookups.len(), 1);
+        assert_eq!(lookups[0].direction, None);
+        assert!(parse_invoice_lookups(&[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn uuid_flag_excludes_dates_and_direction_needs_a_uuid() {
+        let uuid = "11111111-1111-4111-8111-111111111111";
+
+        assert!(parse_invoice_lookups(&["--uuid", uuid, "--start-date", "01/01/2025"]).is_err());
+        assert!(parse_invoice_lookups(&["--uuid", uuid, "--end-date", "31/01/2025"]).is_err());
+        assert!(parse_invoice_lookups(&["--direction", "received"]).is_err());
+        assert!(parse_invoice_lookups(&["--uuid", uuid, "--direction", "both"]).is_err());
+    }
 }

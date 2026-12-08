@@ -1,6 +1,8 @@
 use crate::events::{DeclarationDocument, DeclarationKind};
 use crate::fiel::FielSource;
+use crate::observer::InvoiceDirection;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fmt;
 use std::path::PathBuf;
 use thiserror::Error;
@@ -143,6 +145,21 @@ impl DeclarationFilters {
     }
 }
 
+/// One invoice to fetch by Folio Fiscal with `CrawlerType::DownloadInvoicesByUuid`.
+///
+/// Set them with `Crawler::with_lookups`. The list must not be empty; every `uuid` must be
+/// a canonical UUID (`8-4-4-4-12` hexadecimal digits, either case, surrounding whitespace
+/// ignored). The crawler upper-cases them, and lookups repeating an earlier UUID (whatever
+/// their direction) are dropped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvoiceLookup {
+    pub uuid: String,
+    /// Portal page to search: `Some(Issued)` only `ConsultaEmisor.aspx`, `Some(Received)`
+    /// only `ConsultaReceptor.aspx`. `None` tries the received page first, then the issued
+    /// one, and stops at the first page that lists the invoice.
+    pub direction: Option<InvoiceDirection>,
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CrawlerConfig {
     pub credentials: Credentials,
@@ -184,6 +201,10 @@ pub enum ConfigError {
     NoDeclarationDocuments,
     #[error("declaration downloads require FIEL (e.firma) credentials")]
     DeclarationsRequireFiel,
+    #[error("at least one invoice lookup is required")]
+    NoLookups,
+    #[error("invalid folio fiscal (UUID) {0:?}: expected 8-4-4-4-12 hexadecimal digits")]
+    InvalidLookupUuid(String),
 }
 
 #[derive(Debug, Default)]
@@ -285,6 +306,41 @@ impl CrawlerFilters {
         }
         Ok(())
     }
+}
+
+/// Validates the lookups of `CrawlerType::DownloadInvoicesByUuid` and returns them in the
+/// form the crawl uses: UUIDs trimmed and upper-cased, repeated UUIDs dropped (the first
+/// stays, order is kept).
+pub(crate) fn normalize_lookups(
+    lookups: &[InvoiceLookup],
+) -> Result<Vec<InvoiceLookup>, ConfigError> {
+    if lookups.is_empty() {
+        return Err(ConfigError::NoLookups);
+    }
+    let mut seen = HashSet::with_capacity(lookups.len());
+    let mut normalized = Vec::with_capacity(lookups.len());
+    for lookup in lookups {
+        let uuid = canonical_uuid(&lookup.uuid)
+            .ok_or_else(|| ConfigError::InvalidLookupUuid(lookup.uuid.clone()))?;
+        if seen.insert(uuid.clone()) {
+            normalized.push(InvoiceLookup {
+                uuid,
+                direction: lookup.direction,
+            });
+        }
+    }
+    Ok(normalized)
+}
+
+/// `8-4-4-4-12` hexadecimal digits in either case, upper-cased; `None` for anything else.
+fn canonical_uuid(raw: &str) -> Option<String> {
+    let uuid = raw.trim();
+    let shape_is_valid = uuid.len() == 36
+        && uuid.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        });
+    shape_is_valid.then(|| uuid.to_ascii_uppercase())
 }
 
 fn validate_fiel_source(
@@ -415,5 +471,96 @@ mod tests {
             no_documents.validate(),
             Err(ConfigError::NoDeclarationDocuments)
         );
+    }
+
+    fn lookup(uuid: &str, direction: Option<InvoiceDirection>) -> InvoiceLookup {
+        InvoiceLookup {
+            uuid: uuid.to_string(),
+            direction,
+        }
+    }
+
+    #[test]
+    fn lookups_normalise_uuids_to_upper_case_without_surrounding_whitespace() {
+        let lookups = [
+            lookup("  1a2b3c4d-0000-4abc-8def-0123456789ab\n", None),
+            lookup(
+                "ABCDEF01-2345-6789-ABCD-EF0123456789",
+                Some(InvoiceDirection::Issued),
+            ),
+        ];
+
+        assert_eq!(
+            normalize_lookups(&lookups),
+            Ok(vec![
+                lookup("1A2B3C4D-0000-4ABC-8DEF-0123456789AB", None),
+                lookup(
+                    "ABCDEF01-2345-6789-ABCD-EF0123456789",
+                    Some(InvoiceDirection::Issued)
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn lookups_drop_repeated_uuids_keeping_the_first_in_order() {
+        let lookups = [
+            lookup("11111111-1111-4111-8111-111111111111", None),
+            lookup(
+                "22222222-2222-4222-8222-222222222222",
+                Some(InvoiceDirection::Received),
+            ),
+            // Same UUID in another case, another direction, padded: still a repeat.
+            lookup(
+                " 11111111-1111-4111-8111-111111111111 ",
+                Some(InvoiceDirection::Issued),
+            ),
+            lookup("22222222-2222-4222-8222-222222222222", None),
+            lookup("33333333-3333-4333-8333-333333333333", None),
+        ];
+
+        assert_eq!(
+            normalize_lookups(&lookups),
+            Ok(vec![
+                lookup("11111111-1111-4111-8111-111111111111", None),
+                lookup(
+                    "22222222-2222-4222-8222-222222222222",
+                    Some(InvoiceDirection::Received)
+                ),
+                lookup("33333333-3333-4333-8333-333333333333", None),
+            ])
+        );
+    }
+
+    #[test]
+    fn lookups_must_not_be_empty() {
+        assert_eq!(normalize_lookups(&[]), Err(ConfigError::NoLookups));
+    }
+
+    #[test]
+    fn lookups_reject_anything_but_a_canonical_uuid() {
+        for invalid in [
+            "",
+            "   ",
+            "not-a-uuid",
+            // No dashes, wrong grouping, wrong length, non-hex digit, braces, other dashes.
+            "11111111111141118111111111111111",
+            "1111111-11111-4111-8111-111111111111",
+            "11111111-1111-4111-8111-11111111111",
+            "11111111-1111-4111-8111-1111111111111",
+            "1111111G-1111-4111-8111-111111111111",
+            "{11111111-1111-4111-8111-111111111111}",
+            "11111111\u{2013}1111-4111-8111-111111111111",
+            "11111111-1111-4111-8111-11111111111é",
+        ] {
+            assert_eq!(
+                normalize_lookups(&[
+                    lookup("11111111-1111-4111-8111-111111111111", None),
+                    lookup(invalid, None),
+                ]),
+                Err(ConfigError::InvalidLookupUuid(invalid.to_string())),
+                "{invalid:?} must be rejected"
+            );
+        }
     }
 }

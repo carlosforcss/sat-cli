@@ -29,4 +29,5 @@ twocaptcha = "0.0.3"
 zeroize = "1"
 
 [dev-dependencies]
+parking_lot = "0.12"
 wiremock = "0.6.5"

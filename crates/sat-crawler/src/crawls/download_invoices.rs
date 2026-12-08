@@ -75,7 +75,7 @@ fn extract_pdf_token(onclick: &str) -> Option<String> {
     Some(rest[..rest.find('\'')?].to_string())
 }
 
-async fn validate_download(http_client: &reqwest::Client) -> Result<(), Box<dyn Error>> {
+pub(super) async fn validate_download(http_client: &reqwest::Client) -> Result<(), Box<dyn Error>> {
     let resp = http_client
         .post(VALIDATE_DOWNLOAD_URL)
         .json(&serde_json::json!({"id": 1}))
@@ -203,18 +203,22 @@ async fn filter_by_date(
     Ok(())
 }
 
-async fn process_invoice_row(
-    crawler: &Crawler,
-    row: Element,
-    http_client: &reqwest::Client,
-) -> Result<(), Box<dyn Error>> {
+/// An invoice row of the result table: its cells and the Folio Fiscal in the first one.
+struct InvoiceRow {
+    cells: Vec<Element>,
+    uuid: String,
+}
+
+/// Reads the Folio Fiscal of a result row. `None` for rows that are not invoices: hidden
+/// rows and the header.
+async fn read_invoice_row(row: Element) -> Result<Option<InvoiceRow>, Box<dyn Error>> {
     let row_style = row
         .attribute("style")
         .await
         .map_err(|e| format!("row attribute 'style': {e}"))?
         .unwrap_or_default();
     if row_style.contains("display: none") || row_style.contains("display:none") {
-        return Ok(());
+        return Ok(None);
     }
 
     let cells = row
@@ -222,7 +226,7 @@ async fn process_invoice_row(
         .await
         .map_err(|e| format!("row find_elements ':scope > td': {e}"))?;
     if cells.len() < 13 {
-        return Ok(());
+        return Ok(None);
     }
 
     let uuid = cells[0]
@@ -233,6 +237,20 @@ async fn process_invoice_row(
         .await
         .map_err(|e| format!("'input.ListaFolios' attribute 'value': {e}"))?
         .unwrap_or_default();
+    Ok(Some(InvoiceRow { cells, uuid }))
+}
+
+/// Whether a row's Folio Fiscal is the requested one (`wanted` is already normalised).
+fn row_matches(row_uuid: &str, wanted: &str) -> bool {
+    row_uuid.trim().eq_ignore_ascii_case(wanted)
+}
+
+async fn process_invoice_row(
+    crawler: &Crawler,
+    row: InvoiceRow,
+    http_client: &reqwest::Client,
+) -> Result<(), Box<dyn Error>> {
+    let InvoiceRow { cells, uuid } = row;
     let fiscal_id = cell_span_text(&cells[1]).await;
     let issuer_tax_id = cell_span_text(&cells[2]).await;
     let issuer_name = cell_span_text(&cells[3]).await;
@@ -351,10 +369,18 @@ async fn process_invoice_row(
     Ok(())
 }
 
+/// Downloads the invoices listed in the result table, page by page, and returns how many
+/// it processed.
+///
+/// With `wanted` (a normalised Folio Fiscal) only rows for that UUID are processed, the
+/// invoice is reported with `wanted` as its UUID, and a row that cannot be read fails the
+/// call: a lookup must not mistake an unreadable row for a missing invoice. The date crawls
+/// pass `None`, log such rows and carry on.
 pub async fn download_current_page_invoices(
     crawler: &Crawler,
     page: &Page,
-) -> Result<(), Box<dyn Error>> {
+    wanted: Option<&str>,
+) -> Result<usize, Box<dyn Error>> {
     crawler.emit(|| CrawlEvent::PhaseChanged {
         phase: CrawlPhase::DownloadingInvoices,
     });
@@ -369,6 +395,7 @@ pub async fn download_current_page_invoices(
         .unwrap_or(0);
     let num_pages = num_pages.max(1);
     tracing::info!(num_pages, "found invoice result pages");
+    let mut processed = 0;
     for page_num in 1..=num_pages {
         crawler.emit(|| CrawlEvent::Progress {
             progress: CrawlProgress::PageStarted {
@@ -395,28 +422,56 @@ pub async fn download_current_page_invoices(
         // and the SAT portal will reject a stale reqwest session with 401 / TCP RST.
         let http_client = build_http_client(page.get_cookies().await?)?;
 
-        let invoice_rows = page
+        let listed_rows = page
             .find_elements("#ctl00_MainContent_tblResult tbody tr")
             .await?;
         tracing::info!(
             page = page_num,
-            count = invoice_rows.len(),
+            count = listed_rows.len(),
             "found invoice rows"
         );
+        let listed = listed_rows.len();
+        let mut invoice_rows = Vec::with_capacity(listed);
+        for row in listed_rows {
+            match read_invoice_row(row).await {
+                Ok(Some(row)) => match wanted {
+                    None => invoice_rows.push(row),
+                    Some(wanted) if row_matches(&row.uuid, wanted) => {
+                        invoice_rows.push(InvoiceRow {
+                            uuid: wanted.to_string(),
+                            ..row
+                        })
+                    }
+                    Some(_) => tracing::debug!(
+                        uuid = %row.uuid,
+                        "ignoring result row of another folio fiscal"
+                    ),
+                },
+                Ok(None) => {}
+                Err(error) if wanted.is_some() => return Err(error),
+                Err(error) => tracing::error!(%error, "failed to process invoice row"),
+            }
+        }
         crawler.emit(|| CrawlEvent::Progress {
             progress: CrawlProgress::InvoicesFound {
                 page: page_num,
-                count: invoice_rows.len(),
+                count: if wanted.is_some() {
+                    invoice_rows.len()
+                } else {
+                    listed
+                },
             },
         });
 
-        for row in invoice_rows.into_iter() {
-            if let Err(e) = process_invoice_row(crawler, row, &http_client).await {
-                tracing::error!(error = %e, "failed to process invoice row");
+        for row in invoice_rows {
+            match process_invoice_row(crawler, row, &http_client).await {
+                Ok(()) => processed += 1,
+                Err(error) if wanted.is_some() => return Err(error),
+                Err(error) => tracing::error!(%error, "failed to process invoice row"),
             }
         }
     }
-    Ok(())
+    Ok(processed)
 }
 
 async fn download_issued_invoices(
@@ -494,7 +549,7 @@ async fn download_issued_invoices(
             match crawler
                 .retry(
                     RetryAction::DownloadIssuedInvoicePage,
-                    || download_current_page_invoices(crawler, page),
+                    || download_current_page_invoices(crawler, page, None),
                     3,
                     500,
                 )
@@ -613,7 +668,7 @@ async fn download_received_invoices(
             match crawler
                 .retry(
                     RetryAction::DownloadReceivedInvoicePage,
-                    || download_current_page_invoices(crawler, page),
+                    || download_current_page_invoices(crawler, page, None),
                     3,
                     500,
                 )
@@ -635,7 +690,7 @@ async fn download_received_invoices(
     Ok(())
 }
 
-async fn setup_browser_and_login(
+pub(super) async fn setup_browser_and_login(
     crawler: &Crawler,
 ) -> Result<(chromiumoxide::Browser, Page, reqwest::Client), Box<dyn Error>> {
     let (browser, mut handler) = crawler.build_browser().await?;
@@ -678,4 +733,27 @@ pub async fn run_download_received_invoices_crawler(
     Ok(CrawlerResponse {
         message: "Received invoices downloaded successfully".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::row_matches;
+
+    #[test]
+    fn rows_match_the_requested_uuid_in_any_case_and_only_it() {
+        let wanted = "1A2B3C4D-0000-4ABC-8DEF-0123456789AB";
+
+        assert!(row_matches("1A2B3C4D-0000-4ABC-8DEF-0123456789AB", wanted));
+        assert!(row_matches("1a2b3c4d-0000-4abc-8def-0123456789ab", wanted));
+        assert!(row_matches(
+            " 1a2b3c4d-0000-4abc-8def-0123456789ab\n",
+            wanted
+        ));
+        assert!(!row_matches("1A2B3C4D-0000-4ABC-8DEF-0123456789AC", wanted));
+        assert!(!row_matches("", wanted));
+        assert!(!row_matches(
+            "1A2B3C4D-0000-4ABC-8DEF-0123456789AB-2",
+            wanted
+        ));
+    }
 }
