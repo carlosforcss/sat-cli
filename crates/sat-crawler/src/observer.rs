@@ -97,6 +97,15 @@ pub enum CrawlProgress {
         fiscal_year: i32,
         count: usize,
     },
+    /// SAT refused to list one kind of document for one fiscal year (for example
+    /// `ErrorConsulta`) on every attempt. The query is skipped and the run continues;
+    /// `message` is SAT's answer.
+    DeclarationsQueryRejected {
+        source: DeclarationSource,
+        document: DeclarationDocument,
+        fiscal_year: i32,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

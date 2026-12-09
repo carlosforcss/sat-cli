@@ -309,11 +309,11 @@ Behavior:
 - Public selector is `DeclarationKind` (`Provisional`, `DigitalPlatforms`, `Annual`, `Informative`); `Declaration::source` names the application. `Provisional` queries `pstcdypisr` then `ptscdecprov`.
 - FIEL only; CIEC fails before Chromium starts (`ConfigError::DeclarationsRequireFiel`) because the CIEC paths of these IdPs are unverified (§10).
 - One Chromium page for the whole run. Each application signs in if SAT redirects to an IdP; the HTTP client is built from that page's cookies.
-- Each (application, document, year) gets three attempts. `SessionExpired` signs in again first. A listing that still fails fails the run; a single PDF failure is a `DownloadFailed` event.
+- Each (application, document, year) gets three attempts. `SessionExpired` signs in again first. A listing SAT still refuses (`IsValid: false` with a message other than `NoResultadoConsulta`) is skipped and reported as `CrawlProgress::DeclarationsQueryRejected`; the run fails only if SAT refused every listing. Any other listing failure fails the run; a single PDF failure is a `DownloadFailed` event.
 - Documents already handed to the handler are tracked by `(source, document, operation_number, part)` so a retried year never repeats events.
 - `Informative` queries every concept the page offers; `Payment` is skipped there (no such page).
 - For applications with "Consulta por obligación" (`pstcdypisr`, `PlaTec`), a year with listings also costs `CatalogoConcepto` + one `Buscar` with all codes (`tipoDocumento=4`), cached per application and year; each declaration gets the matching `obligations`.
-- `PlaTec` starts at fiscal year 2020 (2019 answers `ErrorConsulta`); its listings were exercised for 2020–2026 (all `NoResultadoConsulta` for this taxpayer), its download URLs come from its page script and are unverified with real documents.
+- `PlaTec` starts at fiscal year 2020 (2019 answers `ErrorConsulta`); its listings were exercised for 2020–2026 (all `NoResultadoConsulta` for this taxpayer), its download URLs come from its page script and are unverified with real documents. In December 2026 the paid-declaration (`Payment`) listing of fiscal year 2026 answered `ErrorConsulta` on every attempt for one production taxpayer; it is skipped.
 
 Quirks found while implementing (all handled in code):
 

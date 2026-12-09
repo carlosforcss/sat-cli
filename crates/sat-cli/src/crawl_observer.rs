@@ -110,6 +110,16 @@ fn report_progress(progress: CrawlProgress) {
         } => {
             eprintln!("[STATUS] {source:?} {fiscal_year}: {count} {document:?} document(s)");
         }
+        CrawlProgress::DeclarationsQueryRejected {
+            source,
+            document,
+            fiscal_year,
+            message,
+        } => {
+            eprintln!(
+                "[WARN] {source:?} {fiscal_year}: SAT rejected the {document:?} query ({message}); skipped"
+            );
+        }
         _ => {}
     }
 }

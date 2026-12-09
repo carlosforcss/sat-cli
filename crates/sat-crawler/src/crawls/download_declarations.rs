@@ -56,9 +56,7 @@ pub async fn run_download_declarations_crawler(
         documents: unique(&filters.documents),
         delivered: HashSet::new(),
         obligations: HashMap::new(),
-        downloaded: 0,
-        skipped: 0,
-        failed: 0,
+        tally: Tally::default(),
     };
     for kind in unique(&filters.kinds) {
         for &app in applications(kind) {
@@ -66,12 +64,59 @@ pub async fn run_download_declarations_crawler(
         }
     }
 
-    Ok(CrawlerResponse {
-        message: format!(
+    Ok(run.tally.response(start_year, end_year)?)
+}
+
+/// One (application, document, fiscal year) query SAT refused on every attempt.
+#[derive(Debug)]
+struct RejectedQuery {
+    source: DeclarationSource,
+    document: DeclarationDocument,
+    fiscal_year: i32,
+    /// SAT's answer, e.g. `ErrorConsulta`.
+    message: String,
+}
+
+/// What a run did: its message and whether it failed.
+#[derive(Debug, Default)]
+struct Tally {
+    downloaded: usize,
+    skipped: usize,
+    failed: usize,
+    /// SAT returned at least one listing.
+    answered: bool,
+    /// Skipped queries; a run where SAT refused every query fails.
+    rejected: Vec<RejectedQuery>,
+}
+
+impl Tally {
+    fn response(&self, start_year: i32, end_year: i32) -> Result<CrawlerResponse, String> {
+        let rejected = self
+            .rejected
+            .iter()
+            .map(|query| {
+                format!(
+                    "{:?} {:?} {} ({})",
+                    query.source, query.document, query.fiscal_year, query.message
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        if !self.answered && !self.rejected.is_empty() {
+            return Err(format!("SAT rejected every declaration query: {rejected}"));
+        }
+        let mut message = format!(
             "Declarations for fiscal years {start_year}-{end_year}: {} PDFs delivered, {} skipped, {} failed",
-            run.downloaded, run.skipped, run.failed
-        ),
-    })
+            self.downloaded, self.skipped, self.failed
+        );
+        if !self.rejected.is_empty() {
+            message.push_str(&format!(
+                "; {} queries rejected by SAT and skipped: {rejected}",
+                self.rejected.len()
+            ));
+        }
+        Ok(CrawlerResponse { message })
+    }
 }
 
 fn unique<T: Copy + PartialEq>(items: &[T]) -> Vec<T> {
@@ -102,9 +147,7 @@ struct DeclarationRun<'a> {
     delivered: HashSet<DocumentKey>,
     /// Obligations per operation number, fetched once per (application, fiscal year).
     obligations: HashMap<(DeclarationSource, i32), HashMap<u64, Vec<Obligation>>>,
-    downloaded: usize,
-    skipped: usize,
-    failed: usize,
+    tally: Tally,
 }
 
 impl DeclarationRun<'_> {
@@ -152,6 +195,10 @@ impl DeclarationRun<'_> {
                             ) {
                                 client = self.connect(app).await?;
                             }
+                        }
+                        Err(PortalError::Rejected(message)) => {
+                            self.rejected(source, document, year, message);
+                            break;
                         }
                         Err(error) => {
                             return Err(format!(
@@ -203,13 +250,46 @@ impl DeclarationRun<'_> {
         Err(format!("{source:?}: SAT did not accept the browser session cookies").into())
     }
 
+    /// Records a query SAT refused on every attempt; the run goes on without it.
+    fn rejected(
+        &mut self,
+        source: DeclarationSource,
+        document: DeclarationDocument,
+        fiscal_year: i32,
+        message: String,
+    ) {
+        tracing::warn!(
+            ?source,
+            ?document,
+            fiscal_year,
+            message,
+            "SAT rejected the declaration query; skipped"
+        );
+        self.crawler.emit(|| CrawlEvent::Progress {
+            progress: CrawlProgress::DeclarationsQueryRejected {
+                source,
+                document,
+                fiscal_year,
+                message: message.clone(),
+            },
+        });
+        self.tally.rejected.push(RejectedQuery {
+            source,
+            document,
+            fiscal_year,
+            message,
+        });
+    }
+
+    /// SAT answered one listing.
     fn found(
-        &self,
+        &mut self,
         source: DeclarationSource,
         document: DeclarationDocument,
         year: i32,
         count: usize,
     ) {
+        self.tally.answered = true;
         self.crawler.emit(|| CrawlEvent::Progress {
             progress: CrawlProgress::DeclarationsFound {
                 source,
@@ -479,7 +559,7 @@ impl DeclarationRun<'_> {
         if self.handler.should_download(declaration).await {
             return true;
         }
-        self.skipped += 1;
+        self.tally.skipped += 1;
         self.handler
             .on_declaration_event(DeclarationEvent::Skipped {
                 declaration: declaration.clone(),
@@ -498,7 +578,7 @@ impl DeclarationRun<'_> {
     ) -> Result<(), PortalError> {
         match fetch_pdf(client, url).await {
             Ok(content) => {
-                self.downloaded += 1;
+                self.tally.downloaded += 1;
                 self.handler
                     .on_declaration_event(DeclarationEvent::PdfDownloaded {
                         declaration,
@@ -526,12 +606,73 @@ impl DeclarationRun<'_> {
             %error,
             "declaration download failed"
         );
-        self.failed += 1;
+        self.tally.failed += 1;
         self.handler
             .on_declaration_event(DeclarationEvent::DownloadFailed {
                 declaration,
                 error: error.to_string(),
             })
             .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rejected(fiscal_year: i32) -> RejectedQuery {
+        RejectedQuery {
+            source: DeclarationSource::DigitalPlatforms,
+            document: DeclarationDocument::Payment,
+            fiscal_year,
+            message: "ErrorConsulta".into(),
+        }
+    }
+
+    #[test]
+    fn a_rejected_query_is_counted_and_the_run_completes() {
+        let tally = Tally {
+            downloaded: 4,
+            skipped: 308,
+            failed: 4,
+            answered: true,
+            rejected: vec![rejected(2026)],
+        };
+        assert_eq!(
+            tally.response(2020, 2026).unwrap().message,
+            "Declarations for fiscal years 2020-2026: 4 PDFs delivered, 308 skipped, 4 failed; \
+             1 queries rejected by SAT and skipped: DigitalPlatforms Payment 2026 (ErrorConsulta)"
+        );
+    }
+
+    #[test]
+    fn a_run_without_rejections_keeps_its_message() {
+        let tally = Tally {
+            downloaded: 2,
+            answered: true,
+            ..Tally::default()
+        };
+        assert_eq!(
+            tally.response(2025, 2026).unwrap().message,
+            "Declarations for fiscal years 2025-2026: 2 PDFs delivered, 0 skipped, 0 failed"
+        );
+    }
+
+    #[test]
+    fn a_run_where_sat_rejected_every_query_fails() {
+        let tally = Tally {
+            rejected: vec![rejected(2026), rejected(2025)],
+            ..Tally::default()
+        };
+        assert_eq!(
+            tally.response(2025, 2026).unwrap_err(),
+            "SAT rejected every declaration query: DigitalPlatforms Payment 2026 (ErrorConsulta), \
+             DigitalPlatforms Payment 2025 (ErrorConsulta)"
+        );
+    }
+
+    #[test]
+    fn a_run_with_nothing_to_query_completes() {
+        assert!(Tally::default().response(2026, 2026).is_ok());
     }
 }
