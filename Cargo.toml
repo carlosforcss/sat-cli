@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/sat-cli",
+    "crates/sat-cfdi-status",
     "crates/sat-crawler",
     "crates/sat-mass-download",
     "crates/sat-parser",

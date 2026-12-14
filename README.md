@@ -6,6 +6,7 @@ Rust tools for Mexican SAT workflows. The workspace is package-first: reusable b
 |---|---|---|
 | [`sat-crawler`](crates/sat-crawler) | Library | SAT authentication, invoice/CSF/declaration retrieval, credential-free CSF QR-validator client, events, and typed runtime errors |
 | [`sat-parser`](crates/sat-parser) | Library | Pure parsers for SAT documents: CFDI and CFDI de Retenciones XML, Constancia de Situación Fiscal PDF, and the shared PDF layer |
+| [`sat-cfdi-status`](crates/sat-cfdi-status) | Library | Credential-free client for SAT's public CFDI status service: live or cancelled, cancellability, cancellation request state, EFOS |
 | [`sat-mass-download`](crates/sat-mass-download) | Library | e.firma validation, SAT Descarga Masiva v1.5 (CFDI and retenciones) SOAP signing, HTTP operations, and typed responses |
 | [`sat-cli`](crates/sat-cli) | Binary | Commands, credential persistence, paths, and downloaded-file storage |
 
@@ -185,6 +186,14 @@ sat-cli csf parse-pdf csf.pdf --compact
 ```
 
 Reads the CSF PDF itself, offline, and prints JSON with everything it states: identity (persona física or moral), padrón status, address, place and date of issue, and the economic activities, regimes (with `c_RegimenFiscal` codes) and fiscal obligations (with their due-date text) tables, including end dates. The QR validator used by `csf scrape` has no activities or obligations. The command fails only when the file is not a CSF (no RFC or idCIF); anything it could not read cleanly is listed in `warnings`.
+
+### Check a CFDI's status
+
+```bash
+sat-cli cfdi-status --issuer POT9207213D6 --receiver DIM8701081LA --total 2010.01 --uuid CEE4BE01-ADFA-4DEB-8421-ADD60F0BEDAC
+```
+
+Prints SAT's answer as JSON: `state` (`active`, `cancelled`, `not_found`), `cancellability`, `cancellation` (for example `in_progress` while a cancellation waits for the receiver) and `efos`, plus SAT's `code` text. It uses SAT's public status service (the one behind the CFDI's QR code), so no credentials, browser or CAPTCHA are needed. SAT compares the total by value; a CFDI it does not find (unknown UUID or data that do not match) is printed with `"state": "not_found"`, not reported as an error.
 
 ### Parse declaration PDFs
 

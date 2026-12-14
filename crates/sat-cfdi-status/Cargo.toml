@@ -1,0 +1,21 @@
+[package]
+name = "sat-cfdi-status"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Client for SAT's public CFDI status service (Vigente/Cancelado, cancellation, EFOS)"
+readme = "README.md"
+include = ["src/**", "README.md"]
+keywords = ["sat", "cfdi", "mexico", "tax", "soap"]
+categories = ["api-bindings"]
+
+[dependencies]
+quick-xml = "0.37.5"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6.5"

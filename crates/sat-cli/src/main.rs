@@ -1,4 +1,5 @@
 mod args;
+mod cfdi_status_command;
 mod config_store;
 mod crawl_observer;
 mod csf_command;
@@ -45,6 +46,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             Ok(())
         }
         Commands::Csf { subcommand } => csf_command::run(subcommand).await,
+        Commands::CfdiStatus(args) => cfdi_status_command::run(args).await,
         Commands::Declarations { subcommand } => declarations_command::run(subcommand),
         Commands::MassDownload { subcommand } => mass_download_command::run(subcommand).await,
         Commands::Crawl { subcommand } => match subcommand {

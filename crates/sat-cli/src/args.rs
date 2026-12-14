@@ -28,6 +28,8 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: CsfCommands,
     },
+    /// Ask SAT whether a CFDI is live or cancelled (public status service, no credentials).
+    CfdiStatus(CfdiStatusArgs),
     /// Read SAT declaration PDFs (declarations, acuses de recibo, payment records) offline.
     Declarations {
         #[command(subcommand)]
@@ -161,6 +163,25 @@ pub struct CsfScrapeArgs {
     /// idCIF printed on the CSF.
     #[arg(long = "id-cif", requires = "rfc")]
     pub id_cif: Option<String>,
+    /// Output compact JSON instead of pretty JSON.
+    #[arg(long)]
+    pub compact: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CfdiStatusArgs {
+    /// RFC of the issuer (Emisor).
+    #[arg(long)]
+    pub issuer: String,
+    /// RFC of the receiver (Receptor).
+    #[arg(long)]
+    pub receiver: String,
+    /// The CFDI's Total; SAT compares it by value (`100` matches `100.00`).
+    #[arg(long)]
+    pub total: String,
+    /// Folio Fiscal (UUID).
+    #[arg(long)]
+    pub uuid: String,
     /// Output compact JSON instead of pretty JSON.
     #[arg(long)]
     pub compact: bool,

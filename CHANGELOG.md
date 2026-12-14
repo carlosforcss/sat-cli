@@ -4,6 +4,8 @@
 
 ### Added
 
+- `sat-cfdi-status` crate: `CfdiStatusClient::query(&CfdiStatusQuery)` asks SAT's public CFDI status service (`ConsultaCFDIService`, the service behind the CFDI QR code; no credentials, Rustls with certificate verification) for one CFDI by issuer RFC, receiver RFC, total and UUID. It returns a typed `CfdiStatus` (`state`: `Active`/`Cancelled`/`NotFound`, `cancellability`, `cancellation` request state, `efos`, SAT's `code` text); values SAT may add later are kept verbatim in `Other(String)` variants. A CFDI SAT does not find is `Ok` with `NotFound` (SAT then fills the other fields with leftovers, which are dropped). `CfdiStatusQuery::new` validates and normalises the data before anything is sent; SAT compares the total by value. No retries or pacing: the caller owns them. Errors: `InvalidQuery`, `Request`, `HttpStatus`, `SoapFault`, `MalformedResponse`.
+- `sat-cli cfdi-status --issuer --receiver --total --uuid [--compact]` prints that answer as JSON.
 - Reusable `sat-mass-download` crate for SAT Descarga Masiva v1.5 CFDI XML operations.
 - e.firma certificate/private-key validation, deterministic WS-Security/XMLDSIG signing, typed SAT business responses, token reuse, and pre-expiry refresh.
 - `sat-cli mass-download request`, `list`, `status`, and `download` stages with durable per-RFC request records.

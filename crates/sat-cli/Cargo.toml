@@ -16,6 +16,7 @@ chrono.workspace = true
 clap = { version = "=4.5.55", features = ["derive"] }
 dirs = "6.0.0"
 rpassword = "7"
+sat-cfdi-status = { version = "0.1.0", path = "../sat-cfdi-status" }
 sat-mass-download = { version = "0.1.0", path = "../sat-mass-download" }
 sat-crawler = { version = "0.1.0", path = "../sat-crawler" }
 sat-parser = { version = "0.1.0", path = "../sat-parser" }
