@@ -1,3 +1,4 @@
+use crate::browser::BrowserSession;
 use crate::config::{
     normalize_lookups, ConfigError, CrawlerConfig, CrawlerFilters, DeclarationFilters,
     InvoiceLookup, LoginType,
@@ -8,7 +9,7 @@ use crate::events::{
 };
 use crate::observer::{CrawlEvent, CrawlObserver, CrawlPhase, RetryAction, SharedCrawlObserver};
 use crate::utils;
-use chromiumoxide::{Browser, BrowserConfig, Handler};
+use chromiumoxide::BrowserConfig;
 use serde::Serialize;
 use std::error::Error;
 use std::future::Future;
@@ -246,24 +247,23 @@ impl Crawler {
         .await
     }
 
-    pub(crate) async fn build_browser(&self) -> Result<(Browser, Handler), Box<dyn Error>> {
+    pub(crate) async fn build_browser(&self) -> Result<BrowserSession, Box<dyn Error>> {
         self.emit(|| CrawlEvent::PhaseChanged {
             phase: CrawlPhase::LaunchingBrowser,
         });
         tracing::info!("launching Chromium");
-        let dir = tempfile::tempdir()?;
-        let mut builder = BrowserConfig::builder().user_data_dir(dir.path());
-
-        if !self.config.options.headless {
-            builder = builder.with_head();
-        }
-        if !self.config.options.sandbox {
-            builder = builder.no_sandbox();
-        }
-
-        let browser_config = builder.build()?;
-        let (browser, handler) = Browser::launch(browser_config).await?;
-        Ok((browser, handler))
+        let options = &self.config.options;
+        BrowserSession::launch(|profile| {
+            let mut builder = BrowserConfig::builder().user_data_dir(profile);
+            if !options.headless {
+                builder = builder.with_head();
+            }
+            if !options.sandbox {
+                builder = builder.no_sandbox();
+            }
+            builder
+        })
+        .await
     }
 }
 

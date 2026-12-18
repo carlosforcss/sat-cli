@@ -1,3 +1,4 @@
+use crate::browser::BrowserSession;
 use crate::constants::{
     ISSUED_INVOICES_URL, RECEIVED_INVOICES_URL, RECOVER_CFDI_URL, RECOVER_RI_TOKEN_URL,
     SAT_PORTAL_BASE_URL, VALIDATE_DOWNLOAD_URL,
@@ -12,7 +13,6 @@ use crate::{Crawler, CrawlerResponse};
 use chromiumoxide::element::Element;
 use chromiumoxide::Page;
 use chrono::Datelike;
-use futures::StreamExt;
 use std::error::Error;
 
 async fn set_date_field(
@@ -690,24 +690,39 @@ async fn download_received_invoices(
     Ok(())
 }
 
+/// Launches Chromium and logs in. The caller closes the returned session once done with it.
 pub(super) async fn setup_browser_and_login(
     crawler: &Crawler,
-) -> Result<(chromiumoxide::Browser, Page, reqwest::Client), Box<dyn Error>> {
-    let (browser, mut handler) = crawler.build_browser().await?;
-    tokio::spawn(async move { while handler.next().await.is_some() {} });
-    let page = login(&browser, crawler).await?;
-    let cookies = page.get_cookies().await?;
-    let http_client = build_http_client(cookies)?;
-    Ok((browser, page, http_client))
+) -> Result<(BrowserSession, Page, reqwest::Client), Box<dyn Error>> {
+    let browser = crawler.build_browser().await?;
+    let logged_in = async {
+        let page = login(&browser, crawler).await?;
+        let cookies = page.get_cookies().await?;
+        let http_client = build_http_client(cookies)?;
+        Ok::<_, Box<dyn Error>>((page, http_client))
+    }
+    .await;
+    match logged_in {
+        Ok((page, http_client)) => Ok((browser, page, http_client)),
+        Err(error) => {
+            browser.close().await;
+            Err(error)
+        }
+    }
 }
 
 pub async fn run_download_invoices_crawler(
     crawler: &Crawler,
 ) -> Result<CrawlerResponse, Box<dyn Error>> {
     tracing::info!("Starting download invoices crawler");
-    let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
-    download_received_invoices(crawler, &page, &http_client).await?;
-    download_issued_invoices(crawler, &page, &http_client).await?;
+    let (browser, page, http_client) = setup_browser_and_login(crawler).await?;
+    let result = async {
+        download_received_invoices(crawler, &page, &http_client).await?;
+        download_issued_invoices(crawler, &page, &http_client).await
+    }
+    .await;
+    browser.close().await;
+    result?;
     Ok(CrawlerResponse {
         message: "Invoices downloaded successfully".to_string(),
     })
@@ -717,8 +732,10 @@ pub async fn run_download_issued_invoices_crawler(
     crawler: &Crawler,
 ) -> Result<CrawlerResponse, Box<dyn Error>> {
     tracing::info!("Starting download issued invoices crawler");
-    let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
-    download_issued_invoices(crawler, &page, &http_client).await?;
+    let (browser, page, http_client) = setup_browser_and_login(crawler).await?;
+    let result = download_issued_invoices(crawler, &page, &http_client).await;
+    browser.close().await;
+    result?;
     Ok(CrawlerResponse {
         message: "Issued invoices downloaded successfully".to_string(),
     })
@@ -728,8 +745,10 @@ pub async fn run_download_received_invoices_crawler(
     crawler: &Crawler,
 ) -> Result<CrawlerResponse, Box<dyn Error>> {
     tracing::info!("Starting download received invoices crawler");
-    let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
-    download_received_invoices(crawler, &page, &http_client).await?;
+    let (browser, page, http_client) = setup_browser_and_login(crawler).await?;
+    let result = download_received_invoices(crawler, &page, &http_client).await;
+    browser.close().await;
+    result?;
     Ok(CrawlerResponse {
         message: "Received invoices downloaded successfully".to_string(),
     })

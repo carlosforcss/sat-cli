@@ -46,6 +46,7 @@
 
 ### Fixed
 
+- sat-crawler: every crawl now closes its Chromium, waits for it to exit and then deletes its temporary profile, on success, on failure and when the crawl future is dropped. Before, the profile directory was deleted the moment Chromium started; Chromium kept writing and recreated it (~56 MB per run) where nothing removed it, and the browser was only killed on drop, so its helper processes were orphaned. A long-running host with a small `/tmp` filled up and every later crawl failed with `No space left on device`.
 - Legacy provisional declarations that open with `DETALLE DEL PAGO` (salary withholdings, no determination) lost their whole first page as header, and DIOT pages that repeat a two-line title kept its second line in the body.
 - `MassDownloadClient::verify` no longer hides the SAT status when `CodEstatus` is not `5000` and `EstadoSolicitud` is `0`, empty, or missing. It returns `Ok` with `request_state: None` and the real `CodEstatus`/`Mensaje`. Unknown states, and `0` with `5000`, remain `MalformedResponse` and now include `CodEstatus` and `Mensaje`.
 - `sat-cli` keeps the last known request state and package IDs when a later verification returns a non-success SAT status.

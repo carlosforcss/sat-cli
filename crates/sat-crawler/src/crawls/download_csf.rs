@@ -4,8 +4,7 @@ use crate::events::CsfEvent;
 use crate::observer::{CrawlEvent, CrawlPhase};
 use crate::utils::{build_http_client, do_sleep};
 use crate::{Crawler, CrawlerResponse};
-use chromiumoxide::Page;
-use futures::StreamExt;
+use chromiumoxide::{Browser, Page};
 use std::error::Error;
 
 /// A URL without its query string, for logs and errors (SAT query strings can carry tokens).
@@ -39,18 +38,18 @@ async fn push_saml_forms(page: &Page, target_domain: &str, label: &str) {
 pub async fn run_download_csf_crawler(
     crawler: &Crawler,
 ) -> Result<CrawlerResponse, Box<dyn Error>> {
-    let (browser, handler) = crawler.build_browser().await?;
-    let _handler_task = tokio::spawn(async move {
-        let mut handler = handler;
-        loop {
-            if handler.next().await.is_none() {
-                break;
-            }
-        }
-    });
+    let browser = crawler.build_browser().await?;
+    let result = download_csf(crawler, &browser).await;
+    browser.close().await;
+    result
+}
 
+async fn download_csf(
+    crawler: &Crawler,
+    browser: &Browser,
+) -> Result<CrawlerResponse, Box<dyn Error>> {
     // Step 1: Login
-    let page = login_csf(&browser, crawler).await?;
+    let page = login_csf(browser, crawler).await?;
     crawler.emit(|| CrawlEvent::PhaseChanged {
         phase: CrawlPhase::RequestingCsf,
     });

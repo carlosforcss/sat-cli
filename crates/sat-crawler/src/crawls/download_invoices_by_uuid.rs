@@ -576,15 +576,26 @@ pub async fn run_download_invoices_by_uuid_crawler(
         .event_handler
         .as_deref()
         .ok_or("invoice lookups require an InvoiceEventHandler")?;
-    let (_browser, page, http_client) = setup_browser_and_login(crawler).await?;
+    let (browser, page, http_client) = setup_browser_and_login(crawler).await?;
+    let result = look_up(crawler, handler, &lookups, &page, &http_client).await;
+    browser.close().await;
+    result
+}
+
+async fn look_up(
+    crawler: &Crawler,
+    handler: &dyn InvoiceEventHandler,
+    lookups: &[InvoiceLookup],
+    page: &Page,
+    http_client: &reqwest::Client,
+) -> Result<CrawlerResponse, Box<dyn Error>> {
     // A SAT alert would block the page; dismissing it also logs its text.
-    dismiss_dialogs(&page).await?;
-    if let Err(error) = validate_download(&http_client).await {
+    dismiss_dialogs(page).await?;
+    if let Err(error) = validate_download(http_client).await {
         tracing::error!(%error, "invoice download validation failed");
     }
 
-    let page = &page;
-    let tally = run_lookups(crawler, handler, &lookups, move |lookup| async move {
+    let tally = run_lookups(crawler, handler, lookups, move |lookup| async move {
         find_invoice(crawler, page, &lookup).await
     })
     .await;

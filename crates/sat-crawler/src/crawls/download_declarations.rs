@@ -13,9 +13,8 @@ use crate::events::{
 use crate::observer::{CrawlEvent, CrawlPhase, CrawlProgress, RetryAction};
 use crate::{Crawler, CrawlerResponse};
 use chromiumoxide::cdp::browser_protocol::network::GetCookiesParams;
-use chromiumoxide::Page;
+use chromiumoxide::{Browser, Page};
 use chrono::Datelike;
-use futures::StreamExt;
 use reqwest::Url;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -44,8 +43,20 @@ pub async fn run_download_declarations_crawler(
     let filters = &crawler.declaration_filters;
     let (start_year, end_year) = filters.year_range(chrono::Local::now().year());
 
-    let (browser, mut browser_handler) = crawler.build_browser().await?;
-    tokio::spawn(async move { while browser_handler.next().await.is_some() {} });
+    let browser = crawler.build_browser().await?;
+    let result = download_declarations(crawler, &browser, handler, start_year, end_year).await;
+    browser.close().await;
+    result
+}
+
+async fn download_declarations(
+    crawler: &Crawler,
+    browser: &Browser,
+    handler: SharedDeclarationEventHandler,
+    start_year: i32,
+    end_year: i32,
+) -> Result<CrawlerResponse, Box<dyn Error>> {
+    let filters = &crawler.declaration_filters;
     let page = browser.new_page("about:blank").await?;
     dismiss_dialogs(&page).await?;
 
