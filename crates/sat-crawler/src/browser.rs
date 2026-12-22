@@ -163,4 +163,34 @@ mod tests {
         }
         panic!("a dropped session left Chromium or its profile behind");
     }
+
+    #[tokio::test]
+    async fn click_when_ready_waits_for_a_button_the_page_renders_late() {
+        let Some(session) = launch().await else {
+            return;
+        };
+        // The button appears, is replaced once (as SAT's login page does), then stays.
+        let html = "<body><script>\
+            function add(){var b=document.createElement('button');b.id='go';\
+            b.onclick=function(){document.title='clicked'};document.body.appendChild(b);return b}\
+            setTimeout(function(){var b=add();setTimeout(function(){b.remove();add()},400)},600);\
+            </script></body>";
+        let page = session
+            .new_page(format!("data:text/html,{}", html.replace('#', "%23")))
+            .await
+            .unwrap();
+
+        crate::utils::click_when_ready(&page, "#go").await.unwrap();
+
+        let mut title = String::new();
+        for _ in 0..20 {
+            title = page.get_title().await.unwrap().unwrap_or_default();
+            if title == "clicked" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(title, "clicked");
+        session.close().await;
+    }
 }

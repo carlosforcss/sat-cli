@@ -2,6 +2,7 @@
 //! and `login.mat.sat.gob.mx` (OIDC). Each application may need its own sign-in.
 
 use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
+use crate::utils::click_when_ready;
 use crate::Crawler;
 use chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams;
 use chromiumoxide::cdp::browser_protocol::page::{
@@ -248,7 +249,7 @@ async fn login_with_fiel(
         )
         .into());
     }
-    page.find_element("#submit").await?.click().await?;
+    click_when_ready(page, "#submit").await?;
 
     if wait_for_host(page, REDIRECT_TIMEOUT, |host| host == app_host)
         .await

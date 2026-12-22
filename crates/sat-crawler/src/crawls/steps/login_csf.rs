@@ -2,7 +2,7 @@ use super::login_portal::{element_exists, wait_for_element, wait_for_script};
 use crate::config::LoginType;
 use crate::constants::CSF_LOGIN_URL;
 use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
-use crate::utils::{create_tmp_file, do_sleep, solve_captcha};
+use crate::utils::{click_when_ready, create_tmp_file, do_sleep, solve_captcha};
 use crate::Crawler;
 use chromiumoxide::{Browser, Page};
 use std::time::Duration;
@@ -217,7 +217,7 @@ async fn try_to_login_csf_with_fiel(
         .await?;
 
     tracing::info!("CSF FIEL login: submitting form");
-    page.find_element("#submit").await?.click().await?;
+    click_when_ready(&page, "#submit").await?;
     wait_for_fiel_sign_in(&page, FIEL_SIGN_IN_TIMEOUT).await?;
 
     let landed = page.url().await.ok().flatten().unwrap_or_default();

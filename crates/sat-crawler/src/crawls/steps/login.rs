@@ -1,6 +1,6 @@
 use crate::constants::LOGIN_URL;
 use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
-use crate::utils::{create_tmp_file, do_sleep, solve_captcha};
+use crate::utils::{click_when_ready, create_tmp_file, do_sleep, solve_captcha};
 use crate::Crawler;
 use chromiumoxide::{Browser, Page};
 
@@ -122,17 +122,41 @@ pub async fn try_to_login_with_fiel(
         .materialize(".key")?;
 
     let page = browser.new_page(LOGIN_URL).await?;
+    let submitted = submit_fiel_form(
+        &page,
+        &certificate.upload_path(),
+        &private_key.upload_path(),
+        crawler.config.credentials.password.as_str(),
+    )
+    .await;
+    match submitted {
+        Ok(()) => Ok(page),
+        Err(error) => {
+            // The next attempt opens a fresh tab; this one would linger with SAT's session.
+            let _ = page.close().await;
+            Err(error)
+        }
+    }
+}
+
+/// Fills SAT's e.firma form on `page` and submits it; `Ok` once the portal is reached.
+async fn submit_fiel_form(
+    page: &Page,
+    certificate: &str,
+    private_key: &str,
+    password: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     page.wait_for_navigation().await?;
 
     tracing::info!("Switching to FIEL login");
-    page.find_element("#buttonFiel").await?.click().await?;
+    click_when_ready(page, "#buttonFiel").await?;
     page.wait_for_navigation().await?;
 
     tracing::info!("Uploading certificate (.cer)");
     let crt_input = page.find_element("#fileCertificate").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(certificate.upload_path())
+            .file(certificate)
             .backend_node_id(crt_input.backend_node_id)
             .build()?,
     )
@@ -142,7 +166,7 @@ pub async fn try_to_login_with_fiel(
     let key_input = page.find_element("#filePrivateKey").await?;
     page.execute(
         chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(private_key.upload_path())
+            .file(private_key)
             .backend_node_id(key_input.backend_node_id)
             .build()?,
     )
@@ -151,12 +175,10 @@ pub async fn try_to_login_with_fiel(
     tracing::info!("Entering private key password");
     let password_input = page.find_element("#privateKeyPassword").await?;
     password_input.focus().await?;
-    password_input
-        .type_str(crawler.config.credentials.password.as_str())
-        .await?;
+    password_input.type_str(password).await?;
 
     tracing::info!("Submitting FIEL login");
-    page.find_element("#submit").await?.click().await?;
+    click_when_ready(page, "#submit").await?;
     do_sleep(5).await;
     page.wait_for_navigation().await?;
 
@@ -166,7 +188,7 @@ pub async fn try_to_login_with_fiel(
         .ok_or_else(|| std::io::Error::other("browser page has no URL after FIEL login"))?;
     if page_url.contains("portalcfdi.facturaelectronica.sat.gob.mx") {
         tracing::info!("FIEL login successful");
-        return Ok(page);
+        return Ok(());
     }
 
     let err_message = match page.find_element("#divError").await {

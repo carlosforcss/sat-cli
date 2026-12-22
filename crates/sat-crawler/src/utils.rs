@@ -144,3 +144,29 @@ where
         }
     }
 }
+
+/// Finds `selector` and clicks it, finding it again when the page replaced the element in
+/// between (SAT's login pages re-render their buttons while loading, which makes a click on the
+/// node found a moment earlier fail with CDP's "Could not find node with given id").
+pub(crate) async fn click_when_ready(
+    page: &chromiumoxide::Page,
+    selector: &str,
+) -> Result<(), chromiumoxide::error::CdpError> {
+    const ATTEMPTS: u32 = 10;
+    let mut attempt = 1;
+    loop {
+        let clicked = match page.find_element(selector).await {
+            Ok(element) => element.click().await.map(|_| ()),
+            Err(error) => Err(error),
+        };
+        match clicked {
+            Ok(()) => return Ok(()),
+            Err(error) if attempt < ATTEMPTS => {
+                tracing::debug!(selector, attempt, %error, "element not clickable yet; finding it again");
+                attempt += 1;
+                sleep(Duration::from_millis(300)).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
