@@ -1,3 +1,4 @@
+use super::login_portal::upload_fiel;
 use crate::constants::LOGIN_URL;
 use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
 use crate::utils::{click_when_ready, create_tmp_file, do_sleep, solve_captcha};
@@ -152,25 +153,8 @@ async fn submit_fiel_form(
     click_when_ready(page, "#buttonFiel").await?;
     page.wait_for_navigation().await?;
 
-    tracing::info!("Uploading certificate (.cer)");
-    let crt_input = page.find_element("#fileCertificate").await?;
-    page.execute(
-        chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(certificate)
-            .backend_node_id(crt_input.backend_node_id)
-            .build()?,
-    )
-    .await?;
-    tracing::info!("Uploading private key (.key)");
-
-    let key_input = page.find_element("#filePrivateKey").await?;
-    page.execute(
-        chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(private_key)
-            .backend_node_id(key_input.backend_node_id)
-            .build()?,
-    )
-    .await?;
+    tracing::info!("Uploading certificate and private key");
+    upload_fiel(page, certificate, private_key).await?;
 
     tracing::info!("Entering private key password");
     let password_input = page.find_element("#privateKeyPassword").await?;

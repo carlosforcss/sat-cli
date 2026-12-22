@@ -46,6 +46,7 @@
 
 ### Fixed
 
+- sat-crawler: the invoice FIEL login now waits, like the declarations and CSF logins, until SAT's e.firma form has read the certificate and key (it fills `rfc`, `txtCertificate`, `txtPrivateKey`) before typing the password and submitting; all three share `upload_fiel`, which also finds the file inputs again when SAT re-rendered them (`Could not find node with given id`). A form without those fields is submitted as before.
 - sat-crawler: login clicks (`#buttonFiel`, `#submit`) find the element again when SAT's page re-rendered it in between, instead of failing the attempt with CDP's `Could not find node with given id` (most FIEL logins lost one of their four attempts to it). A failed FIEL attempt closes its tab before the next one opens a fresh page.
 - sat-crawler: every crawl now closes its Chromium, waits for it to exit and then deletes its temporary profile, on success, on failure and when the crawl future is dropped. Before, the profile directory was deleted the moment Chromium started; Chromium kept writing and recreated it (~56 MB per run) where nothing removed it, and the browser was only killed on drop, so its helper processes were orphaned. A long-running host with a small `/tmp` filled up and every later crawl failed with `No space left on device`.
 - Legacy provisional declarations that open with `DETALLE DEL PAGO` (salary withholdings, no determination) lost their whole first page as header, and DIOT pages that repeat a two-line title kept its second line in the body.

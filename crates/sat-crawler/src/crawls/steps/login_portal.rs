@@ -19,6 +19,8 @@ const NAVIGATION_TIMEOUT: Duration = Duration::from_secs(90);
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const REDIRECT_TIMEOUT: Duration = Duration::from_secs(60);
 const STALLED_LOGIN_PAGE: Duration = Duration::from_secs(15);
+/// How long SAT's e.firma form may take to read the certificate and key.
+const FIEL_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Dismisses every JavaScript dialog on `page`. The legacy DyP application blocks on a
 /// `confirm()` (RIF/PMS prompts) that would otherwise hang navigation.
@@ -81,6 +83,68 @@ pub(crate) async fn element_exists(page: &Page, id: &str) -> bool {
         .ok()
         .and_then(|value| value.into_value::<bool>().ok())
         .unwrap_or(false)
+}
+
+/// Puts the e.firma files into SAT's form and waits until the page has read them: it reads
+/// both files asynchronously and fills the RFC from the certificate, and a form submitted
+/// before that is refused ("certificado no disponible", "invalid key or password"). The
+/// inputs are found again when the page re-rendered them in between.
+pub(crate) async fn upload_fiel(
+    page: &Page,
+    certificate: &str,
+    private_key: &str,
+) -> Result<(), Box<dyn Error>> {
+    for (selector, file) in [
+        ("#fileCertificate", certificate),
+        ("#filePrivateKey", private_key),
+    ] {
+        set_file_when_ready(page, selector, file).await?;
+    }
+    if wait_for_script(
+        page,
+        // Only the fields the form has: one without them is submitted as soon as filled.
+        "['rfc', 'txtCertificate', 'txtPrivateKey'] \
+           .map(id => document.getElementById(id)).filter(Boolean).every(e => e.value)",
+        FIEL_READ_TIMEOUT,
+    )
+    .await
+    {
+        Ok(())
+    } else {
+        Err("SAT e.firma form did not accept the certificate and key files".into())
+    }
+}
+
+async fn set_file_when_ready(
+    page: &Page,
+    selector: &str,
+    file: &str,
+) -> Result<(), Box<dyn Error>> {
+    const ATTEMPTS: u32 = 10;
+    let mut attempt = 1;
+    loop {
+        let set = async {
+            let input = page.find_element(selector).await?;
+            page.execute(
+                SetFileInputFilesParams::builder()
+                    .file(file)
+                    .backend_node_id(input.backend_node_id)
+                    .build()?,
+            )
+            .await?;
+            Ok::<_, Box<dyn Error>>(())
+        }
+        .await;
+        match set {
+            Ok(()) => return Ok(()),
+            Err(error) if attempt < ATTEMPTS => {
+                tracing::debug!(selector, attempt, %error, "file input not ready; finding it again");
+                attempt += 1;
+                sleep(Duration::from_millis(300)).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// Polls until the JavaScript expression evaluates to `true`.
@@ -207,31 +271,7 @@ async fn login_with_fiel(
         .materialize(".key")?;
 
     tracing::info!(host = ?current_host(page).await, "uploading e.firma");
-    for (selector, file) in [
-        ("#fileCertificate", certificate.upload_path()),
-        ("#filePrivateKey", private_key.upload_path()),
-    ] {
-        let input = page.find_element(selector).await?;
-        page.execute(
-            SetFileInputFilesParams::builder()
-                .file(file)
-                .backend_node_id(input.backend_node_id)
-                .build()?,
-        )
-        .await?;
-    }
-    // The page reads both files asynchronously and fills the RFC from the certificate;
-    // signing before that finishes fails as "invalid key or password".
-    if !wait_for_script(
-        page,
-        "['rfc', 'txtCertificate', 'txtPrivateKey'].every(id => \
-           (document.getElementById(id) || {}).value)",
-        Duration::from_secs(30),
-    )
-    .await
-    {
-        return Err("SAT e.firma form did not accept the certificate and key files".into());
-    }
+    upload_fiel(page, &certificate.upload_path(), &private_key.upload_path()).await?;
     // A failed attempt leaves the previous password typed in.
     page.evaluate("document.getElementById('privateKeyPassword').value = ''")
         .await?;
@@ -278,4 +318,96 @@ async fn login_with_fiel(
         }
     )
     .into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::browser::BrowserSession;
+    use chromiumoxide::BrowserConfig;
+
+    /// SAT's e.firma form as the crawler sees it: the inputs are re-rendered once after load and
+    /// each file is read a second after it is chosen, only then filling the hidden fields.
+    const FAKE_FIEL_FORM: &str = "<body><div id=f></div><script>
+        function render(){document.getElementById('f').innerHTML=
+          '<input type=file id=fileCertificate><input type=file id=filePrivateKey>'+
+          '<input id=rfc><input id=txtCertificate><input id=txtPrivateKey>';
+          [['fileCertificate','txtCertificate'],['filePrivateKey','txtPrivateKey']].forEach(function(p){
+            document.getElementById(p[0]).addEventListener('change',function(e){
+              var r=new FileReader();r.onload=function(){setTimeout(function(){
+                document.getElementById(p[1]).value=r.result.length;
+                if(p[0]==='fileCertificate')document.getElementById('rfc').value='AAA010101AAA';
+              },1000)};r.readAsText(e.target.files[0]);});});}
+        render();setTimeout(render,150);
+        </script></body>";
+
+    #[tokio::test]
+    async fn upload_fiel_returns_once_sat_read_both_files() {
+        let session =
+            match BrowserSession::launch(|profile| BrowserConfig::builder().user_data_dir(profile))
+                .await
+            {
+                Ok(session) => session,
+                Err(error) => {
+                    eprintln!("skipping: no Chromium to launch ({error})");
+                    return;
+                }
+            };
+        let dir = tempfile::tempdir().unwrap();
+        let (cer, key) = (dir.path().join("a.cer"), dir.path().join("a.key"));
+        std::fs::write(&cer, "certificate").unwrap();
+        std::fs::write(&key, "key").unwrap();
+        let page = session
+            .new_page(format!("data:text/html,{}", urlencode(FAKE_FIEL_FORM)))
+            .await
+            .unwrap();
+
+        upload_fiel(&page, cer.to_str().unwrap(), key.to_str().unwrap())
+            .await
+            .unwrap();
+
+        let filled: Vec<String> = page
+            .evaluate("['rfc','txtCertificate','txtPrivateKey'].map(id => document.getElementById(id).value)")
+            .await
+            .unwrap()
+            .into_value()
+            .unwrap();
+        assert_eq!(filled, ["AAA010101AAA", "11", "3"]);
+        session.close().await;
+    }
+
+    #[tokio::test]
+    async fn upload_fiel_does_not_wait_on_a_form_without_the_read_fields() {
+        let Ok(session) =
+            BrowserSession::launch(|profile| BrowserConfig::builder().user_data_dir(profile)).await
+        else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.cer");
+        std::fs::write(&file, "x").unwrap();
+        let page = session
+            .new_page(urlencode(
+                "data:text/html,<input type=file id=fileCertificate><input type=file id=filePrivateKey>",
+            ))
+            .await
+            .unwrap();
+        let path = file.to_str().unwrap();
+
+        let started = Instant::now();
+        upload_fiel(&page, path, path).await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        session.close().await;
+    }
+
+    fn urlencode(html: &str) -> String {
+        html.chars()
+            .map(|c| match c {
+                '#' => "%23".to_owned(),
+                '%' => "%25".to_owned(),
+                '\n' => " ".to_owned(),
+                c => c.to_string(),
+            })
+            .collect()
+    }
 }

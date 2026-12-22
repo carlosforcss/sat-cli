@@ -1,4 +1,4 @@
-use super::login_portal::{element_exists, wait_for_element, wait_for_script};
+use super::login_portal::{element_exists, upload_fiel, wait_for_element};
 use crate::config::LoginType;
 use crate::constants::CSF_LOGIN_URL;
 use crate::observer::{CrawlEvent, CrawlPhase, RetryAction};
@@ -176,38 +176,13 @@ async fn try_to_login_csf_with_fiel(
 
     let page = open_fiel_form(browser).await?;
 
-    tracing::info!("CSF FIEL login: uploading certificate (.cer)");
-    let crt_input = page.find_element("#fileCertificate").await?;
-    page.execute(
-        chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(certificate.upload_path())
-            .backend_node_id(crt_input.backend_node_id)
-            .build()?,
-    )
-    .await?;
-
-    tracing::info!("CSF FIEL login: uploading private key (.key)");
-    let key_input = page.find_element("#filePrivateKey").await?;
-    page.execute(
-        chromiumoxide::cdp::browser_protocol::dom::SetFileInputFilesParams::builder()
-            .file(private_key.upload_path())
-            .backend_node_id(key_input.backend_node_id)
-            .build()?,
-    )
-    .await?;
-
-    // The page reads both files asynchronously and fills the RFC from the certificate;
-    // signing before that finishes is refused.
-    if !wait_for_script(
+    tracing::info!("CSF FIEL login: uploading certificate and private key");
+    upload_fiel(
         &page,
-        "['rfc', 'txtCertificate', 'txtPrivateKey'].every(id => \
-           (document.getElementById(id) || {}).value)",
-        Duration::from_secs(30),
+        &certificate.upload_path(),
+        &private_key.upload_path(),
     )
-    .await
-    {
-        return Err("SAT e.firma form did not accept the certificate and key files".into());
-    }
+    .await?;
 
     tracing::info!("CSF FIEL login: entering private key password");
     let password_input = page.find_element("#privateKeyPassword").await?;
